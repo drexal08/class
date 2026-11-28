@@ -5,13 +5,17 @@ import { Archive, GraduationCap, TrendingUp, Clock, Award, Target, ClipboardList
 import { CourseCard } from "@/components/course/course-card";
 import { CreateCourseDialog } from "@/components/course/create-course-dialog";
 import { JoinCourseDialog } from "@/components/course/join-course-dialog";
-import { EmptyState } from "@/components/shared/empty-state";
-import { TodayStrip } from "@/components/school/today-strip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { DataTable, Column } from "@/components/ui/data-table";
+import { Toolbar, ToolbarGroup, ToolbarItem } from "@/components/ui/toolbar";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { TodayStrip } from "@/components/school/today-strip";
 import { getCurrentUser } from "@/lib/auth/session";
 import { listUserCourses } from "@/lib/data/courses";
 import {
@@ -21,7 +25,7 @@ import {
 } from "@/lib/data/school";
 import { listAnnouncements } from "@/lib/data/stream";
 import { minutesSinceMidnight } from "@/lib/school/schedule";
-import { displayNameOf, accentClasses, cn, formatRelative, formatDueDate } from "@/lib/utils";
+import { displayNameOf, cn, formatRelative, formatDueDate } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -70,48 +74,118 @@ export default async function DashboardPage() {
   const termAverage = overview?.average;
   const termAttendance = overview?.attendanceRate;
 
+  // Prepare course data for table
+  const courseTableData = courses.map((course) => ({
+    id: course.id,
+    name: course.name,
+    code: course.code,
+    role: course.enrollmentRole,
+    assignments: course._count?.assignments || 0,
+    students: course._count?.enrollments || 0,
+  }));
+
+  const courseColumns: Column<typeof courseTableData[0]>[] = [
+    {
+      key: "name",
+      header: "Class",
+      accessor: (row) => row.name,
+      render: (value, row) => (
+        <Link href={`/course/${row.id}`} className="font-medium hover:underline">
+          {value}
+        </Link>
+      ),
+    },
+    {
+      key: "code",
+      header: "Code",
+      accessor: (row) => row.code,
+      render: (value) => (
+        <span className="font-mono text-sm text-muted-foreground">{value}</span>
+      ),
+    },
+    {
+      key: "role",
+      header: "Role",
+      accessor: (row) => row.role,
+      render: (value) => (
+        <StatusBadge status={value === "TEACHER" ? "success" : "info"} label={String(value)} />
+      ),
+    },
+    {
+      key: "assignments",
+      header: "Assignments",
+      accessor: (row) => row.assignments,
+      render: (value) => <span className="tabular-nums">{value}</span>,
+    },
+    {
+      key: "students",
+      header: "Students",
+      accessor: (row) => row.students,
+      render: (value) => <span className="tabular-nums">{value}</span>,
+    },
+    {
+      key: "actions",
+      header: "",
+      accessor: (row) => row.id,
+      render: (value) => (
+        <Link href={`/course/${value}`} className="text-sm text-primary hover:underline">
+          Open
+        </Link>
+      ),
+    },
+  ];
+
   return (
     <div className="container-page py-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {greeting()}, {displayNameOf(user ?? {}).split(" ")[0]}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {courses.length === 0
-              ? "You are not in any classes yet."
-              : `${courses.length} active ${courses.length === 1 ? "class" : "classes"}`}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/archived">
-              <Archive className="mr-2 h-4 w-4" />
-              Archived
-            </Link>
-          </Button>
-          <JoinCourseDialog
-            trigger={
-              <Button variant="outline" size="sm">
-                <Target className="mr-2 h-4 w-4" />
-                Join Class
-              </Button>
-            }
-          />
-          {canCreate && (
-            <CreateCourseDialog
+      {/* Header with Toolbar */}
+      <Toolbar className="mb-8">
+        <ToolbarGroup>
+          <ToolbarItem>
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">
+                {greeting()}, {displayNameOf(user ?? {}).split(" ")[0]}
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {courses.length === 0
+                  ? "You are not in any classes yet."
+                  : `${courses.length} active ${courses.length === 1 ? "class" : "classes"}`}
+              </p>
+            </div>
+          </ToolbarItem>
+        </ToolbarGroup>
+        <ToolbarGroup>
+          <ToolbarItem>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/archived">
+                <Archive className="mr-2 h-4 w-4" />
+                Archived
+              </Link>
+            </Button>
+          </ToolbarItem>
+          <ToolbarItem>
+            <JoinCourseDialog
               trigger={
-                <Button size="sm">
-                  <GraduationCap className="mr-2 h-4 w-4" />
-                  Create Class
+                <Button variant="outline" size="sm">
+                  <Target className="mr-2 h-4 w-4" />
+                  Join Class
                 </Button>
               }
             />
+          </ToolbarItem>
+          {canCreate && (
+            <ToolbarItem>
+              <CreateCourseDialog
+                trigger={
+                  <Button size="sm">
+                    <GraduationCap className="mr-2 h-4 w-4" />
+                    Create Class
+                  </Button>
+                }
+              />
+            </ToolbarItem>
           )}
-        </div>
-      </div>
+        </ToolbarGroup>
+      </Toolbar>
 
       {/* Metrics Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
@@ -120,28 +194,28 @@ export default async function DashboardPage() {
           value={totalCourses}
           icon={<GraduationCap className="h-5 w-5" />}
           trend={totalCourses > 0 ? "+1 this term" : null}
-          accent="primary"
+          status="info"
         />
         <MetricCard
           title="Total Assignments"
           value={totalAssignments}
           icon={<ClipboardList className="h-5 w-5" />}
           trend={totalAssignments > 0 ? "All courses" : null}
-          accent="info"
+          status="info"
         />
         <MetricCard
           title="Upcoming Deadlines"
           value={courses.reduce((sum, c) => sum + (c._count?.assignments || 0), 0)}
           icon={<Clock className="h-5 w-5" />}
           trend="This week"
-          accent="warning"
+          status="warning"
         />
         <MetricCard
           title={termName || "Term Progress"}
           value={termAverage !== null && termAverage !== undefined ? `${termAverage}%` : "—"}
           icon={<TrendingUp className="h-5 w-5" />}
           trend={termAttendance !== null && termAttendance !== undefined ? `${termAttendance}% attendance` : null}
-          accent="success"
+          status="success"
         />
       </div>
 
@@ -150,15 +224,23 @@ export default async function DashboardPage() {
         <div className="space-y-6 min-w-0">
           {/* Today&apos;s Schedule */}
           <section>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
-                <Clock className="h-5 w-5 text-muted-foreground" />
-                Today&apos;s Schedule
-              </h2>
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/calendar">View Calendar</Link>
-              </Button>
-            </div>
+            <Toolbar className="mb-3">
+              <ToolbarGroup>
+                <ToolbarItem>
+                  <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
+                    <Clock className="h-5 w-5 text-muted-foreground" />
+                    Today&apos;s Schedule
+                  </h2>
+                </ToolbarItem>
+              </ToolbarGroup>
+              <ToolbarGroup>
+                <ToolbarItem>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href="/calendar">View Calendar</Link>
+                  </Button>
+                </ToolbarItem>
+              </ToolbarGroup>
+            </Toolbar>
             <div className="rounded-lg border border-border bg-card overflow-hidden">
               <TodayStrip slots={today} minutesNow={minutesNow} />
             </div>
@@ -167,15 +249,23 @@ export default async function DashboardPage() {
           {/* Recent Activity Feed */}
           {recentActivity.length > 0 && (
             <section>
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
-                  <MessagesSquare className="h-5 w-5 text-muted-foreground" />
-                  Recent Activity
-                </h2>
-                <Button asChild variant="ghost" size="sm">
-                  <Link href="/todo">View All</Link>
-                </Button>
-              </div>
+              <Toolbar className="mb-3">
+                <ToolbarGroup>
+                  <ToolbarItem>
+                    <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
+                      <MessagesSquare className="h-5 w-5 text-muted-foreground" />
+                      Recent Activity
+                    </h2>
+                  </ToolbarItem>
+                </ToolbarGroup>
+                <ToolbarGroup>
+                  <ToolbarItem>
+                    <Button asChild variant="ghost" size="sm">
+                      <Link href="/todo">View All</Link>
+                    </Button>
+                  </ToolbarItem>
+                </ToolbarGroup>
+              </Toolbar>
               <div className="space-y-3">
                 {recentActivity.slice(0, 5).map((post) => (
                   <ActivityCard key={post.id} post={post} />
@@ -184,11 +274,11 @@ export default async function DashboardPage() {
             </section>
           )}
 
-          {/* Courses Grid */}
+          {/* Courses Table */}
           {courses.length === 0 ? (
             <EmptyState
               className="mt-10"
-              icon={GraduationCap}
+              icon={<GraduationCap className="h-8 w-8" />}
               title="No classes yet"
               description={
                 canCreate
@@ -219,14 +309,12 @@ export default async function DashboardPage() {
               }
             />
           ) : (
-            <div className="space-y-8">
-              {teaching.length > 0 && (
-                <CourseSection title="Teaching" courses={teaching} />
-              )}
-              {enrolled.length > 0 && (
-                <CourseSection title="Enrolled" courses={enrolled} />
-              )}
-            </div>
+            <DataTable
+              data={courseTableData}
+              columns={courseColumns}
+              keyAccessor={(row) => row.id}
+              className="w-full"
+            />
           )}
         </div>
 
@@ -248,41 +336,20 @@ export default async function DashboardPage() {
   );
 }
 
-function CourseSection({
-  title,
-  courses,
-}: {
-  title: string;
-  courses: Awaited<ReturnType<typeof listUserCourses>>;
-}) {
-  return (
-    <section>
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {courses.map((course) => (
-          <li key={course.id}>
-            <CourseCard course={course} role={course.enrollmentRole} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 function MetricCard({
   title,
   value,
   icon: Icon,
   trend,
-  accent,
+  status,
 }: {
   title: string;
   value: string | number;
   icon: React.ReactNode;
   trend?: string | null;
-  accent: "primary" | "success" | "warning" | "info";
+  status: "primary" | "success" | "warning" | "info";
 }) {
-  const accentStyles = {
+  const statusColors = {
     primary: "bg-primary/10 text-primary",
     success: "bg-success/10 text-success",
     warning: "bg-warning/10 text-warning",
@@ -297,7 +364,7 @@ function MetricCard({
           <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
           {trend && <p className="mt-1 text-xs text-muted-foreground">{trend}</p>}
         </div>
-        <div className={cn("rounded-lg p-2", accentStyles[accent])}>
+        <div className={cn("rounded-lg p-2", statusColors[status])}>
           {Icon}
         </div>
       </div>
@@ -306,14 +373,15 @@ function MetricCard({
 }
 
 function ActivityCard({ post }: { post: { id: string; content: string; createdAt: Date; author: { displayName: string | null; email: string } } }) {
-  const accent = accentClasses("slate");
   return (
     <Card className="p-4 transition-shadow hover:shadow-sm">
       <div className="flex items-start gap-3">
-        <span
-          className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", accent.rule)}
-          aria-hidden
-        />
+        <Avatar className="size-8">
+          <AvatarImage src={post.author.email ? `https://api.dicebear.com/7.x/initials/svg?seed=${post.author.email}` : undefined} />
+          <AvatarFallback>
+            {post.author.displayName?.[0]?.toUpperCase() || post.author.email?.[0]?.toUpperCase() || "?"}
+          </AvatarFallback>
+        </Avatar>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-medium truncate">{post.content.slice(0, 60)}...</h3>
@@ -332,7 +400,6 @@ function ActivityCard({ post }: { post: { id: string; content: string; createdAt
 }
 
 function UpcomingDeadlinesSidebar({ courses }: { courses: Awaited<ReturnType<typeof listUserCourses>> }) {
-  // For now, show a placeholder since we don't have upcoming assignments in the course summary
   return (
     <Card>
       <CardHeader className="pb-3">

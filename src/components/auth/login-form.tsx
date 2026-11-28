@@ -23,6 +23,7 @@ import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
 import { GoogleMark } from "@/components/auth/auth-form";
 import { siteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { FormField } from "@/components/ui/form-field";
 
 interface LoginFormProps {
   next?: string;
@@ -172,36 +173,26 @@ export function LoginForm({ next = "/dashboard" }: LoginFormProps) {
         {/* Student Code Sign-in */}
         {activeTab === "code" && (
           <form onSubmit={handleCodeSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="student-code">Student code</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="student-code"
-                  name="code"
-                  type="text"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  placeholder="ABC12345"
-                  className="pl-10 font-mono uppercase"
-                  required
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="cohort-password">Cohort password</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="cohort-password"
-                  name="password"
-                  type="password"
-                  placeholder="Cla@2026"
-                  autoComplete="current-password"
-                  required
-                />
-              </div>
-            </div>
+            <FormField
+              label="Student code"
+              name="code"
+              type="text"
+              autoCapitalize="characters"
+              autoComplete="off"
+              placeholder="ABC12345"
+              className="font-mono uppercase"
+              required
+              icon={<Mail className="h-4 w-4" />}
+            />
+            <FormField
+              label="Cohort password"
+              name="password"
+              type="password"
+              placeholder="Cla@2026"
+              autoComplete="current-password"
+              required
+              icon={<Lock className="h-4 w-4" />}
+            />
             {formState.status === "error" && (
               <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                 <AlertCircle className="h-4 w-4 flex-shrink-0" />
@@ -217,31 +208,21 @@ export function LoginForm({ next = "/dashboard" }: LoginFormProps) {
         {/* Email Sign-in */}
         {activeTab === "email" && (
           <form onSubmit={handleEmailSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  required
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  required
-                />
-              </div>
-            </div>
+            <FormField
+              label="Email"
+              name="email"
+              type="email"
+              placeholder="you@example.com"
+              required
+              icon={<Mail className="h-4 w-4" />}
+            />
+            <FormField
+              label="Password"
+              name="password"
+              type="password"
+              required
+              icon={<Lock className="h-4 w-4" />}
+            />
             {formState.status === "error" && (
               <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                 <AlertCircle className="h-4 w-4 flex-shrink-0" />
@@ -298,26 +279,32 @@ export function LoginForm({ next = "/dashboard" }: LoginFormProps) {
 
         {/* Dev mode sign-in */}
         <form onSubmit={handleDevSignIn} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="dev-email">Email</Label>
-            <Input id="dev-email" name="email" type="email" placeholder="teacher@school.edu" required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="dev-name">Display name</Label>
-            <Input id="dev-name" name="displayName" placeholder="John Doe" required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="dev-role">Role</Label>
-            <Select value={devRole} onValueChange={(v) => setDevRole(v as "TEACHER" | "STUDENT" | "")}>
-              <SelectTrigger id="dev-role">
-                <SelectValue placeholder="Choose role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="TEACHER">Teacher</SelectItem>
-                <SelectItem value="STUDENT">Student</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <FormField
+            label="Email"
+            name="email"
+            type="email"
+            placeholder="teacher@school.edu"
+            required
+            icon={<Mail className="h-4 w-4" />}
+          />
+          <FormField
+            label="Display name"
+            name="displayName"
+            placeholder="John Doe"
+            required
+          />
+          <FormField
+            label="Role"
+            name="role"
+            select
+            options={[
+              { value: "TEACHER", label: "Teacher" },
+              { value: "STUDENT", label: "Student" },
+            ]}
+            value={devRole}
+            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setDevRole(e.target.value as "TEACHER" | "STUDENT" | "")}
+            required
+          />
           <Button type="submit" className="w-full" variant="secondary">
             Sign in (Dev Mode)
           </Button>
