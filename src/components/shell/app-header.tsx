@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Bell, Menu } from "lucide-react";
+import { Bell } from "lucide-react";
 
 import { LogoLockup } from "@/components/brand/logo";
 import { NotificationsMenu } from "@/components/shell/notifications-menu";
+import { PrimaryNav } from "@/components/shell/primary-nav";
+import { UserMenu } from "@/components/shell/user-menu";
 import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { listNotifications } from "@/lib/data/notifications";
 import { siteConfig } from "@/lib/site";
 import type { SessionUser } from "@/lib/types";
@@ -27,11 +28,13 @@ export function AppHeader({ user }: { user: SessionUser }) {
           <LogoLockup nameClassName="hidden sm:inline" />
         </Link>
 
-        <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle />
+        <PrimaryNav role={user.role} isAdmin={user.isAdmin} />
+
+        <div className="ml-auto flex items-center gap-1">
           <Suspense fallback={<NotificationBellFallback />}>
             <NotificationBell userId={user.id} />
           </Suspense>
+          <UserMenu user={user} />
         </div>
       </div>
     </header>

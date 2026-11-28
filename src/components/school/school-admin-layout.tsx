@@ -1,39 +1,18 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  ChevronDown,
-  Users,
-  GraduationCap,
-  AlertTriangle,
-  Upload,
-  RotateCcw,
-  Settings,
-  Shield,
-  Activity,
-  BookOpen,
-  Calendar,
-  Copy,
-  Key,
-  Plus,
-  Search,
-  X,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Users, GraduationCap, AlertTriangle, Upload, RotateCcw, Settings, Building2, UserPlus, MoreHorizontal, ArrowRight, Copy, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn, displayNameOf } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { promoteCohortAction } from "@/lib/actions/promotion-action";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
-import { useActionState, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useActionState, useState } from "react";
 
 type AdminTab = "teachers" | "cohorts" | "disputes" | "imports" | "codes" | "settings" | "promotion";
 
@@ -43,7 +22,7 @@ const TABS: { value: AdminTab; label: string; icon: React.ReactNode; description
   { value: "disputes", label: "Disputes", icon: <AlertTriangle className="h-4 w-4" />, description: "Handle claim disputes" },
   { value: "imports", label: "Imports", icon: <Upload className="h-4 w-4" />, description: "Import history and new imports" },
   { value: "codes", label: "Join Codes", icon: <RotateCcw className="h-4 w-4" />, description: "Manage school and cohort join codes" },
-  { value: "promotion", label: "Promotion", icon: <Key className="h-4 w-4" />, description: "Promote cohorts to next academic year" },
+  { value: "promotion", label: "Promotion", icon: <ArrowRight className="h-4 w-4" />, description: "Promote cohorts to next academic year" },
   { value: "settings", label: "Settings", icon: <Settings className="h-4 w-4" />, description: "School configuration" },
 ];
 
@@ -87,19 +66,13 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const activeTabConfig = TABS.find((t) => t.value === activeTab)!;
+  const activeTabConfig = TABS.find(t => t.value === activeTab)!;
 
-  const stats = {
-    totalCohorts: cohorts.length,
-    totalStudents: cohorts.reduce((sum, c) => sum + c._count.members, 0),
-    totalCourses: cohorts.reduce((sum, c) => sum + c._count.courses, 0),
-    activeTeachers: members.filter((m) => m.status === "ACTIVE").length,
-    pendingTeachers: members.filter((m) => m.status === "PENDING").length,
-    adminCount: members.filter((m) => m.role === "ADMIN").length,
-  };
+  // Check if we're in a cohort-specific view
+  const cohortId = searchParams.get("cohort");
 
   return (
-    <div className="flex h-full min-h-screen bg-background">
+    <div className="flex h-full min-h-screen">
       {/* Sidebar */}
       <aside
         className={cn(
@@ -109,21 +82,11 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
         aria-label="School admin navigation"
       >
         {/* Header */}
-        <div
-          className={cn(
-            "flex items-center justify-between h-16 px-4 border-b border-border",
-            sidebarCollapsed && "justify-center"
-          )}
-        >
+        <div className={cn("flex items-center justify-between h-16 px-4 border-b border-border", sidebarCollapsed && "justify-center")}>
           {!sidebarCollapsed && (
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary">
-                <Shield className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <div className="min-w-0">
-                <p className="font-semibold text-base truncate">{school.name}</p>
-                <p className="text-xs text-muted-foreground truncate">{school.slug}</p>
-              </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-lg truncate">{school.name}</p>
+              <p className="text-xs text-muted-foreground truncate">{school.slug}</p>
             </div>
           )}
           <Button
@@ -142,38 +105,39 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
         <nav className="flex-1 overflow-y-auto p-3" aria-label="Main navigation">
           <div className="space-y-1">
             {TABS.map((tab) => (
-              <Button
-                key={tab.value}
-                variant={activeTab === tab.value ? "default" : "ghost"}
-                className={cn(
-                  "w-full justify-start gap-3 text-left transition-colors",
-                  sidebarCollapsed && "justify-center px-2"
-                )}
-                onClick={() => {
-                  setActiveTab(tab.value);
-                  const params = new URLSearchParams(searchParams.toString());
-                  params.delete("cohort");
-                  router.push(`/admin?${params.toString()}`);
-                }}
-                aria-current={activeTab === tab.value ? "page" : undefined}
-                title={sidebarCollapsed ? tab.label : undefined}
-              >
-                <span className="flex-shrink-0">{tab.icon}</span>
-                {!sidebarCollapsed && (
-                  <span className="flex-1 text-left min-w-0">
-                    <span className="font-medium block truncate">{tab.label}</span>
-                    <span className="text-xs text-muted-foreground block truncate">{tab.description}</span>
-                  </span>
-                )}
-              </Button>
-            ))}
-          </div>
-        </nav>
+                <Button
+                  key={tab.value}
+                  variant={activeTab === tab.value ? "default" : "ghost"}
+                  className={cn(
+                    "w-full justify-start gap-3 text-left transition-colors",
+                    sidebarCollapsed && "justify-center px-2"
+                  )}
+                  onClick={() => {
+                    setActiveTab(tab.value);
+                    // Clear cohort filter when switching tabs
+                    const params = new URLSearchParams(searchParams.toString());
+                    params.delete("cohort");
+                    router.push(`/admin?${params.toString()}`);
+                  }}
+                  aria-current={activeTab === tab.value ? "page" : undefined}
+                  title={sidebarCollapsed ? tab.label : undefined}
+                >
+                  <span className="flex-shrink-0">{tab.icon}</span>
+                  {!sidebarCollapsed && (
+                    <span className="flex-1 text-left">
+                      <span className="font-medium block">{tab.label}</span>
+                      <span className="text-xs text-muted-foreground block truncate">{tab.description}</span>
+                    </span>
+                  )}
+                </Button>
+              ))}
+            </div>
+          </nav>
 
         {/* Footer */}
         <div className={cn("p-3 border-t border-border", sidebarCollapsed && "hidden")}>
           <div className="text-xs text-muted-foreground text-center">
-            {stats.totalCohorts} cohort{stats.totalCohorts !== 1 ? "s" : ""} &bull; {stats.activeTeachers} active teachers
+            {cohorts.length} cohort{cohorts.length !== 1 ? "s" : ""} &bull; {members.filter(m => m.status === "ACTIVE").length} active teachers
           </div>
         </div>
       </aside>
@@ -183,21 +147,11 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
         <div className="max-w-7xl mx-auto space-y-6">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-semibold tracking-tight truncate">{activeTabConfig.label}</h1>
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">{activeTabConfig.label}</h1>
               <p className="mt-1 text-sm text-muted-foreground">{activeTabConfig.description}</p>
             </div>
           </div>
-
-          {/* Stats Cards (Overview only - when on teachers tab) */}
-          {activeTab === "teachers" && (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard title="Total Cohorts" value={stats.totalCohorts} icon={<GraduationCap className="h-5 w-5" />} accent="primary" />
-              <StatCard title="Total Students" value={stats.totalStudents} icon={<Users className="h-5 w-5" />} accent="info" />
-              <StatCard title="Active Teachers" value={stats.activeTeachers} icon={<Activity className="h-5 w-5" />} accent="success" />
-              <StatCard title="Total Courses" value={stats.totalCourses} icon={<BookOpen className="h-5 w-5" />} accent="warning" />
-            </div>
-          )}
 
           {/* Tab Content */}
           <div className="space-y-6">
@@ -215,93 +169,38 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
   );
 }
 
-function StatCard({
-  title,
-  value,
-  icon: Icon,
-  accent,
-}: {
-  title: string;
-  value: number;
-  icon: React.ReactNode;
-  accent: "primary" | "success" | "warning" | "info";
-}) {
-  const accentStyles = {
-    primary: "bg-primary/10 text-primary",
-    success: "bg-success/10 text-success",
-    warning: "bg-warning/10 text-warning",
-    info: "bg-info/10 text-info",
-  };
-
-  return (
-    <Card className="p-5 transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5">
-      <div className="flex items-start justify-between">
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground truncate">{title}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
-        </div>
-        <div className={cn("rounded-lg p-2 flex-shrink-0", accentStyles[accent])}>
-          {Icon}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-function TeachersTab({
-  schoolId,
-  members,
-  requiresApproval,
-}: {
-  schoolId: string;
-  members: Member[];
-  requiresApproval: boolean;
-}) {
+function TeachersTab({ schoolId, members, requiresApproval }: { schoolId: string; members: Member[]; requiresApproval: boolean }) {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Staff
-            </CardTitle>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" /> Staff</CardTitle>
             <CardDescription>
               Pending requests require approval. Active teachers can be promoted to admin.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
             <Badge variant={requiresApproval ? "success" : "secondary"}>
               {requiresApproval ? "Approval required" : "Auto-approve"}
             </Badge>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {members.map((member: Member) => (
-              <div
-                key={member.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg border border-border hover:bg-secondary/50 transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
-                    {displayNameOf(member.user)[0]?.toUpperCase()}
+              <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg border border-border">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center">
+                    {member.user.displayName?.[0]?.toUpperCase() || member.user.email[0].toUpperCase()}
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-medium truncate">{displayNameOf(member.user)}</p>
-                    <p className="text-sm text-muted-foreground truncate">{member.user.email}</p>
+                  <div>
+                    <p className="font-medium">{member.user.displayName || member.user.email}</p>
+                    <p className="text-sm text-muted-foreground">{member.user.email}</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge
-                    variant={
-                      member.status === "ACTIVE"
-                        ? "success"
-                        : member.status === "PENDING"
-                        ? "warning"
-                        : "secondary"
-                    }
-                  >
+                <div className="flex items-center gap-3">
+                  <Badge variant={member.status === "ACTIVE" ? "success" : member.status === "PENDING" ? "warning" : "secondary"}>
                     {member.status}
                   </Badge>
                   <Badge variant={member.role === "ADMIN" ? "default" : "outline"}>
@@ -309,18 +208,12 @@ function TeachersTab({
                   </Badge>
                   {member.status === "PENDING" && (
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm">
-                        Approve
-                      </Button>
-                      <Button variant="destructive" size="sm">
-                        Reject
-                      </Button>
+                      <Button variant="outline" size="sm">Approve</Button>
+                      <Button variant="destructive" size="sm">Reject</Button>
                     </div>
                   )}
                   {member.status === "ACTIVE" && member.role === "TEACHER" && (
-                    <Button variant="outline" size="sm">
-                      Promote to Admin
-                    </Button>
+                    <Button variant="outline" size="sm">Promote to Admin</Button>
                   )}
                 </div>
               </div>
@@ -342,31 +235,25 @@ function CohortsTab({ cohorts }: { cohorts: Cohort[] }) {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <GraduationCap className="h-5 w-5" />
-            Cohorts ({cohorts.length})
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2"><GraduationCap className="h-5 w-5" /> Cohorts ({cohorts.length})</CardTitle>
           <CardDescription>All cohorts in this school. Click to view details.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {cohorts.map((cohort: Cohort) => (
-              <div
-                key={cohort.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg border border-border hover:bg-secondary/50 transition-colors"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium truncate">{cohort.label}</p>
-                  <p className="text-sm text-muted-foreground truncate">
+              <div key={cohort.id} className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg border border-border hover:bg-secondary/50 transition-colors">
+                <div>
+                  <p className="font-medium">{cohort.label}</p>
+                  <p className="text-sm text-muted-foreground">
                     {cohort.grade} &bull; {cohort.combination.name} &bull; {cohort.academicYear}/{cohort.academicYear + 1}
                     &bull; {cohort._count.members} students &bull; {cohort._count.courses} courses
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex gap-2">
                   <code className="rounded bg-secondary px-2 py-1 font-mono text-sm">
                     {cohort.joinCodes[0]?.code ?? "—"}
                   </code>
-                  <Button variant="outline" size="sm" onClick={() => (window.location.href = `/admin/cohort/${cohort.id}`)}>
+                  <Button variant="outline" size="sm" onClick={() => window.location.href = `/admin/cohort/${cohort.id}`}>
                     Open
                   </Button>
                 </div>
@@ -391,10 +278,7 @@ function DisputesTab({ cohorts }: { cohorts: Cohort[] }) {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5" />
-            Claim Disputes
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> Claim Disputes</CardTitle>
           <CardDescription>Review and resolve student claim disputes</CardDescription>
         </CardHeader>
         <CardContent>
@@ -420,10 +304,7 @@ function ImportsTab({ schoolId, cohorts }: { schoolId: string; cohorts: Cohort[]
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Upload className="h-5 w-5" />
-            Import History
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2"><Upload className="h-5 w-5" /> Import History</CardTitle>
           <CardDescription>View past imports and start new ones</CardDescription>
         </CardHeader>
         <CardContent>
@@ -443,25 +324,20 @@ function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolC
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <RotateCcw className="h-5 w-5" />
-            Join Codes
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2"><RotateCcw className="h-5 w-5" /> Join Codes</CardTitle>
           <CardDescription>Manage school and cohort join codes</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             <div className="p-4 rounded-lg border border-border">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-medium truncate">School Join Code</p>
-                  <p className="text-sm text-muted-foreground truncate">Permanent code for teachers to join this school</p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium">School Join Code</p>
+                  <p className="text-sm text-muted-foreground">Permanent code for teachers to join this school</p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
                   <code className="rounded bg-secondary px-3 py-1 font-mono text-lg">{schoolCode ?? "—"}</code>
-                  <Button variant="outline" size="sm">
-                    Copy
-                  </Button>
+                  <Button variant="outline" size="sm">Copy</Button>
                 </div>
               </div>
             </div>
@@ -472,24 +348,15 @@ function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolC
               <h4 className="font-medium mb-3">Cohort Join Codes</h4>
               <div className="space-y-2">
                 {cohorts.map((cohort: Cohort) => (
-                  <div
-                    key={cohort.id}
-                    className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium truncate">{cohort.label}</p>
-                      <p className="text-sm text-muted-foreground truncate">{cohort._count.members} students</p>
+                  <div key={cohort.id} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border">
+                    <div>
+                      <p className="font-medium">{cohort.label}</p>
+                      <p className="text-sm text-muted-foreground">{cohort._count.members} students</p>
                     </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <code className="rounded bg-secondary px-3 py-1 font-mono">
-                        {cohort.joinCodes[0]?.code ?? "—"}
-                      </code>
-                      <Button variant="outline" size="sm">
-                        Rotate
-                      </Button>
-                      <Button variant="outline" size="sm">
-                        Copy
-                      </Button>
+                    <div className="flex items-center gap-2">
+                      <code className="rounded bg-secondary px-3 py-1 font-mono">{cohort.joinCodes[0]?.code ?? "—"}</code>
+                      <Button variant="outline" size="sm">Rotate</Button>
+                      <Button variant="outline" size="sm">Copy</Button>
                     </div>
                   </div>
                 ))}
@@ -510,10 +377,7 @@ function SettingsTab({ school }: { school: School }) {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5" />
-            School Settings
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> School Settings</CardTitle>
           <CardDescription>Configure school details and policies</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -533,49 +397,36 @@ function SettingsTab({ school }: { school: School }) {
           <Separator />
 
           <div className="space-y-4">
-            <SettingRow
-              label="Teacher Approval Required"
-              description="Teachers must be approved by an admin before accessing the school"
-              badge={school.requiresApproval ? "Enabled" : "Disabled"}
-              badgeVariant={school.requiresApproval ? "success" : "secondary"}
-            />
-            <SettingRow
-              label="Legacy School"
-              description="Legacy schools contain migrated data from before school tenancy"
-              badge={school.isLegacy ? "Yes" : "No"}
-              badgeVariant={school.isLegacy ? "secondary" : "outline"}
-            />
-            <SettingRow
-              label="School Status"
-              description="Disabled schools block sign-in but preserve data"
-              badge={school.disabledAt ? "Disabled" : "Active"}
-              badgeVariant={school.disabledAt ? "danger" : "success"}
-            />
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="font-medium">Teacher Approval Required</p>
+                <p className="text-sm text-muted-foreground">Teachers must be approved by an admin before accessing the school</p>
+              </div>
+              <Button variant="outline" size="sm">{school.requiresApproval ? "Enabled" : "Disabled"}</Button>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="font-medium">Legacy School</p>
+                <p className="text-sm text-muted-foreground">Legacy schools contain migrated data from before school tenancy</p>
+              </div>
+              <Badge variant={school.isLegacy ? "secondary" : "outline"}>
+                {school.isLegacy ? "Yes" : "No"}
+              </Badge>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="font-medium">School Status</p>
+                <p className="text-sm text-muted-foreground">Disabled schools block sign-in but preserve data</p>
+              </div>
+              <Badge variant={school.disabledAt ? "danger" : "success"}>
+                {school.disabledAt ? "Disabled" : "Active"}
+              </Badge>
+            </div>
           </div>
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-function SettingRow({
-  label,
-  description,
-  badge,
-  badgeVariant,
-}: {
-  label: string;
-  description: string;
-  badge: string;
-  badgeVariant: "success" | "secondary" | "outline" | "danger";
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border">
-      <div className="space-y-1 min-w-0">
-        <p className="font-medium truncate">{label}</p>
-        <p className="text-sm text-muted-foreground truncate">{description}</p>
-      </div>
-      <Badge variant={badgeVariant}>{badge}</Badge>
     </div>
   );
 }
@@ -593,45 +444,34 @@ function PromotionTab({ schoolId, cohorts }: { schoolId: string; cohorts: Cohort
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Key className="h-5 w-5" />
-            Promote Cohorts
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2"><ArrowRight className="h-5 w-5" /> Promote Cohorts</CardTitle>
           <CardDescription>
             Create the next academic year cohorts by promoting current cohorts. Members are copied idempotently,
             source members are marked as MOVED, and homeroom enrollments are synced.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {state.error && (
-            <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-4 text-destructive">
-              {state.error}
-            </div>
-          )}
-          {state.success && (
-            <div className="rounded-lg bg-success/10 border border-success/20 p-4 text-success">
-              Cohort promoted successfully!
-            </div>
-          )}
+          {state.error && <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-4 text-destructive">{state.error}</div>}
+          {state.success && <div className="rounded-lg bg-success/10 border border-success/20 p-4 text-success">Cohort promoted successfully!</div>}
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             {sortedCohorts.map((cohort) => (
               <div key={cohort.id} className="rounded-lg border border-border overflow-hidden">
                 <div
-                  className="flex flex-wrap items-center justify-between p-4 bg-secondary/50 cursor-pointer hover:bg-secondary transition-colors"
+                  className="flex items-center justify-between p-4 bg-secondary/50 cursor-pointer hover:bg-secondary"
                   onClick={() => setExpandedCohortId(expandedCohortId === cohort.id ? null : cohort.id)}
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <Calendar className="h-5 w-5 text-muted-foreground flex-shrink-0" />
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">{cohort.label}</p>
-                      <p className="text-sm text-muted-foreground truncate">
+                  <div className="flex items-center gap-3">
+                    <Calendar className="h-5 w-5 text-muted-foreground" />
+                    <div>
+                      <p className="font-medium">{cohort.label}</p>
+                      <p className="text-sm text-muted-foreground">
                         {cohort.grade} &bull; {cohort.combination.name} &bull; {cohort.academicYear}/{cohort.academicYear + 1}
                         &bull; {cohort._count.members} students
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-3">
                     <Badge variant="outline">{cohort.academicYear}</Badge>
                     <span className="text-muted-foreground">→</span>
                     <Badge variant="default">{cohort.academicYear + 1}</Badge>
@@ -690,7 +530,7 @@ function PromotionTab({ schoolId, cohorts }: { schoolId: string; cohorts: Cohort
                       </Label>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex gap-2">
                       <Button type="submit" disabled={pending} className="w-full sm:w-auto">
                         {pending ? "Promoting…" : `Promote to ${cohort.academicYear + 1}`}
                       </Button>

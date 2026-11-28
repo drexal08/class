@@ -4,117 +4,98 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ---------------------------------------------------------------------------
-   LMS Core design tokens — Professional Neutral
-   Sharp radius (6px), Inter/JetBrains Mono/Source Serif 4
-   Neutral-first palette, blue only for primary actions & data viz
+   LMS Core design tokens
+
+   An educational platform: the palette is deliberately calm and low-contrast in
+   its accents so that student work — not the interface — carries the visual
+   weight. Slate and cool grey only; saturated colour is reserved for status
+   semantics (overdue, graded) where it must be noticed.
    --------------------------------------------------------------------------- */
 
 :root {
-  --radius: 0.375rem; /* 6px - sharper, more professional */
+  --radius: 0.5rem;
 
   /* Surfaces */
-  --background: #ffffff;        /* white */
-  --foreground: #18181b;        /* neutral-950 */
+  --background: #f8fafc; /* slate-50  — app canvas */
+  --foreground: #1e293b; /* slate-800 — primary text */
   --card: #ffffff;
-  --card-foreground: #18181b;
+  --card-foreground: #1e293b;
   --popover: #ffffff;
-  --popover-foreground: #18181b;
+  --popover-foreground: #1e293b;
 
-  /* Primary - ONLY for primary actions */
-  --primary: #3b82f6;           /* blue-500 */
-  --primary-foreground: #ffffff;
+  /* Action — slate, never a saturated brand blue */
+  --primary: #1e293b; /* slate-800 */
+  --primary-foreground: #f8fafc;
 
-  /* Neutral secondary */
-  --secondary: #f4f4f5;         /* zinc-100 */
-  --secondary-foreground: #3f3f46; /* zinc-700 */
+  --secondary: #f1f5f9; /* slate-100 */
+  --secondary-foreground: #334155; /* slate-700 */
 
-  /* Muted */
-  --muted: #f4f4f5;             /* zinc-100 */
-  --muted-foreground: #71717a;  /* zinc-500 */
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b; /* slate-500 — muted labels */
 
-  /* Accent = Neutral (NOT blue) */
-  --accent: #f4f4f5;            /* zinc-100 */
-  --accent-foreground: #3f3f46; /* zinc-700 */
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
 
-  /* Destructive */
-  --destructive: #ef4444;       /* red-500 */
-  --destructive-foreground: #ffffff;
+  --destructive: #b91c1c;
+  --destructive-foreground: #fef2f2;
 
   /* Lines & focus */
-  --border: #e4e4e7;            /* zinc-200 */
-  --input: #e4e4e7;             /* zinc-200 */
-  --ring: #3b82f6;              /* blue-500 - ONLY for focus rings */
+  --border: #e2e8f0; /* slate-200 — soft borders */
+  --input: #cbd5e1; /* slate-300 — input outline, AA on white */
+  --ring: #475569; /* slate-600 — focus ring */
 
-  /* Status colors - desaturated, professional */
-  --success: #16a34a;           /* green-600 */
-  --success-muted: #f0fdf4;     /* green-50 */
-  --warning: #ca8a04;           /* yellow-600 */
-  --warning-muted: #fefce8;     /* yellow-50 */
-  --danger: #ef4444;            /* red-500 */
-  --danger-muted: #fef2f2;      /* red-50 */
-  --info: #0d9488;              /* teal-600 */
-  --info-muted: #f0fdfa;        /* teal-50 */
+  /* Status: desaturated, readable, never neon */
+  --success: #15803d;
+  --success-muted: #f0fdf4;
+  --warning: #b45309;
+  --warning-muted: #fffbeb;
+  --danger: #b91c1c;
+  --danger-muted: #fef2f2;
+  --info: #0f766e;
+  --info-muted: #f0fdfa;
 
-  /* Overlay */
-  --overlay: rgb(17 24 39 / 0.45); /* neutral-900/45 */
-
-  /* Chart colors - blue acceptable for data visualization */
-  --chart-1: #3b82f6;
-  --chart-2: #2563eb;
-  --chart-3: #1d4ed8;
-  --chart-4: #1e40af;
-  --chart-5: #1e3a8a;
-
-  /* Fonts */
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-serif: "Source Serif 4", ui-serif, Georgia, serif;
+  /* The scrim behind a modal. Kept as its own token so the dialog does not
+     reach for a raw slate utility and so dark mode can deepen it. */
+  --overlay: rgb(15 23 42 / 0.45);
 }
 
 .dark {
-  --background: #09090b;        /* zinc-950 */
-  --foreground: #fafafa;        /* zinc-50 */
-  --card: #18181b;              /* zinc-900 */
-  --card-foreground: #fafafa;
-  --popover: #18181b;
-  --popover-foreground: #fafafa;
+  --background: #0f172a;
+  --foreground: #e2e8f0;
+  --card: #1e293b;
+  --card-foreground: #e2e8f0;
+  --popover: #1e293b;
+  --popover-foreground: #e2e8f0;
 
-  --primary: #3b82f6;           /* blue-500 */
-  --primary-foreground: #ffffff;
+  --primary: #e2e8f0;
+  --primary-foreground: #0f172a;
 
-  --secondary: #27272a;         /* zinc-800 */
-  --secondary-foreground: #fafafa;
+  --secondary: #334155;
+  --secondary-foreground: #e2e8f0;
 
-  --muted: #27272a;             /* zinc-800 */
-  --muted-foreground: #a1a1aa;  /* zinc-400 */
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
 
-  /* Accent = Neutral (NOT blue) */
-  --accent: #27272a;            /* zinc-800 */
-  --accent-foreground: #fafafa;
+  --accent: #334155;
+  --accent-foreground: #f8fafc;
 
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
+  --destructive: #f87171;
+  --destructive-foreground: #450a0a;
 
-  --border: #3f3f46;            /* zinc-700 */
-  --input: #3f3f46;             /* zinc-700 */
-  --ring: #3b82f6;              /* Keep blue for focus rings */
+  --border: #334155;
+  --input: #475569;
+  --ring: #94a3b8;
 
-  --success: #22c55e;
+  --success: #4ade80;
   --success-muted: #052e16;
-  --warning: #eab308;
-  --warning-muted: #422006;
-  --danger: #ef4444;
+  --warning: #fbbf24;
+  --warning-muted: #451a03;
+  --danger: #f87171;
   --danger-muted: #450a0a;
-  --info: #14b8a6;
+  --info: #5eead4;
   --info-muted: #042f2e;
 
   --overlay: rgb(2 6 23 / 0.62);
-
-  --chart-1: #60a5fa;
-  --chart-2: #3b82f6;
-  --chart-3: #2563eb;
-  --chart-4: #1d4ed8;
-  --chart-5: #1e40af;
 }
 
 @theme inline {
@@ -148,22 +129,16 @@
   --color-info-muted: var(--info-muted);
   --color-overlay: var(--overlay);
 
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
+  /* Elevation: two levels, both nearly invisible. Declared here so Tailwind
+     can generate the `shadow-card` and `shadow-float` utilities. */
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --shadow-float: 0 4px 16px -4px rgb(15 23 42 / 0.12);
 
-  /* Elevation */
-  --shadow-card: 0 1px 2px 0 rgb(17 24 39 / 0.04);
-  --shadow-float: 0 4px 16px -4px rgb(17 24 39 / 0.12);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
 
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
-  --font-serif: var(--font-serif);
-
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: calc(var(--radius) - 1px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
@@ -181,16 +156,19 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: var(--font-sans);
+    /* The typeface comes from the `font-sans` utility in the root layout:
+       the font variable has to sit on an element that also carries the
+       utility, or the family name resolves to nothing. */
   }
 
-  /* Focus style */
+  /* One visible focus style, applied consistently — a hard accessibility
+     requirement for a platform students navigate by keyboard. */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 
-  /* Reduced motion */
+  /* Micro-interactions only: respect users who ask for less motion. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -202,10 +180,9 @@
     }
   }
 
-  /* Scrollbar */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -213,21 +190,15 @@
   ::-webkit-scrollbar-thumb {
     background: var(--input);
     border: 2px solid var(--background);
-    border-radius: 4px;
+    border-radius: 6px;
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--muted-foreground);
   }
-
-  /* Selection - uses neutral accent */
-  ::selection {
-    background-color: var(--accent);
-    color: var(--accent-foreground);
-  }
 }
 
 @layer utilities {
-  /* Content column widths */
+  /* Content column widths used across the app shell. */
   .container-page {
     width: 100%;
     margin-inline: auto;
@@ -241,34 +212,39 @@
     }
   }
 
-  /* Landing page atmosphere - subtle dot grid and soft neutral halo */
+  /* The landing page's atmosphere: a faint dot grid and a soft slate halo.
+     Both are derived from the design tokens, so they follow the theme and
+     never introduce a colour of their own. */
   .hero-grid {
     background-image: radial-gradient(
-      color-mix(in srgb, var(--foreground) 6%, transparent) 1px,
+      color-mix(in srgb, var(--foreground) 9%, transparent) 1px,
       transparent 1px
     );
-    background-size: 24px 24px;
+    background-size: 22px 22px;
   }
 
+  /* Fades the grid out towards the bottom and the edges. */
   .hero-mask {
     -webkit-mask-image: radial-gradient(
-      70% 60% at 50% 0%,
-      #000 10%,
+      78% 68% at 50% 0%,
+      #000 12%,
       transparent 100%
     );
-    mask-image: radial-gradient(70% 60% at 50% 0%, #000 10%, transparent 100%);
+    mask-image: radial-gradient(78% 68% at 50% 0%, #000 12%, transparent 100%);
   }
 
+  /* Two soft halos: one behind the headline, one behind the product preview.
+     Both use the primary token, so they stay in the slate family. */
   .hero-glow {
     background-image:
       radial-gradient(
-        30rem 20rem at 15% -5rem,
-        color-mix(in srgb, var(--foreground) 4%, transparent),
-        transparent 65%
+        34rem 22rem at 20% -8rem,
+        color-mix(in srgb, var(--primary) 13%, transparent),
+        transparent 68%
       ),
       radial-gradient(
-        35rem 22rem at 85% 5rem,
-        color-mix(in srgb, var(--foreground) 3%, transparent),
+        40rem 26rem at 80% 6rem,
+        color-mix(in srgb, var(--primary) 9%, transparent),
         transparent 70%
       );
   }
@@ -286,7 +262,15 @@
     }
   }
 
-  /* Long-form text */
+  /* -------------------------------------------------------------------------
+     Long-form text
+
+     The policy pages are the only prose in the product, so the type rules
+     live here instead of arriving as a plugin and a second set of tokens:
+     body copy at the muted colour the rest of the app uses for secondary
+     text, headings and emphasis at the foreground colour, and links that
+     read as links without introducing a colour of their own.
+     ---------------------------------------------------------------------- */
   .policy-prose {
     color: var(--muted-foreground);
     font-size: 0.9375rem;
@@ -323,8 +307,9 @@
     text-decoration-color: var(--foreground);
   }
 
+  /* Cookie names, read out of a policy paragraph. */
   .policy-prose code {
-    font-family: var(--font-mono);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.875em;
     color: var(--foreground);
   }

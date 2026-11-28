@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -26,7 +26,7 @@ import {
 import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: `${siteConfig.name} ΓÇö ${siteConfig.tagline}`,
+  title: `${siteConfig.name} — ${siteConfig.tagline}`,
   description: siteConfig.description,
   alternates: { canonical: "/" },
 };
@@ -108,7 +108,7 @@ export default function LandingPage() {
 
                   <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground text-pretty">
                     Create classes, share work, collect submissions and grade them
-                    against a rubric ΓÇö without the noise. Built so the interface
+                    against a rubric — without the noise. Built so the interface
                     gets out of the way of the teaching.
                   </p>
 
@@ -125,7 +125,7 @@ export default function LandingPage() {
                   </div>
 
                   <p className="mt-6 text-sm text-muted-foreground">
-                    Free to use ┬╖ Students join with a seven-character code ┬╖
+                    Free to use · Students join with a seven-character code ·
                     No invitation list to chase
                   </p>
                 </div>
@@ -399,7 +399,7 @@ function ProductPreview() {
             <span className="size-2.5 rounded-full bg-border" />
           </span>
           <p className="truncate text-xs font-medium text-muted-foreground">
-            Example classroom ┬╖ Biology 101
+            Example classroom · Biology 101
           </p>
         </div>
 
@@ -413,18 +413,18 @@ function ProductPreview() {
                 <p className="text-sm font-semibold leading-tight">
                   Ms. Achieng
                 </p>
-                <p className="text-xs text-muted-foreground">Pinned ┬╖ 9:12</p>
+                <p className="text-xs text-muted-foreground">Pinned · 9:12</p>
               </div>
             </div>
 
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              Cell division is on Friday. Bring one labelled diagram per team ΓÇö
+              Cell division is on Friday. Bring one labelled diagram per team —
               we mark them against the rubric in class.
             </p>
 
             <div className="mt-5 rounded-lg border border-border bg-muted/50 p-4">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-medium">Lab report ┬╖ mitosis</p>
+                <p className="text-sm font-medium">Lab report · mitosis</p>
                 <span className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   Due Friday
                 </span>
@@ -451,9 +451,9 @@ function ProductPreview() {
                 <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-success" />
                 <div>
                   <p className="text-sm font-medium leading-snug">
-                    Quiz 3 ┬╖ cell structure
+                    Quiz 3 · cell structure
                   </p>
-                  <p className="text-xs text-muted-foreground">Returned ┬╖ 92%</p>
+                  <p className="text-xs text-muted-foreground">Returned · 92%</p>
                 </div>
               </li>
               <li className="flex gap-3">

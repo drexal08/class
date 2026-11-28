@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { LoginForm } from "@/components/auth/login-form";
+import { AuthForm } from "@/components/auth/auth-form";
 import { LogoLockup } from "@/components/brand/logo";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isDevAuthEnabledClient, isFirebaseClientConfigured } from "@/lib/env";
 import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -17,7 +18,11 @@ export default function LoginPage() {
   return (
     <AuthLayout>
       <Suspense fallback={<FormSkeleton />}>
-        <LoginForm next="/dashboard" />
+        <AuthForm
+          mode="signin"
+          firebaseEnabled={isFirebaseClientConfigured()}
+          devEnabled={isDevAuthEnabledClient()}
+        />
       </Suspense>
     </AuthLayout>
   );
