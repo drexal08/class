@@ -800,14 +800,18 @@ async function upsertTerm(input: {
   endsOn: Date;
   isActive: boolean;
 }) {
+  // Terms are school-scoped: two schools may both run "Term 1" in the same
+  // year. The demo data belongs to the legacy school the seed's classes live in.
+  const schoolId = "school_legacy";
   return prisma.term.upsert({
     where: {
-      academicYear_name: {
+      schoolId_academicYear_name: {
+        schoolId,
         academicYear: input.academicYear,
         name: input.name,
       },
     },
-    create: input,
+    create: { ...input, schoolId },
     update: {
       startsOn: input.startsOn,
       endsOn: input.endsOn,

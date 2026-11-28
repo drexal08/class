@@ -1,16 +1,24 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { requireCohortManager } from "@/lib/sdms/access";
+import { defaultCohortPassword } from "@/lib/sdms/import-normalization";
 import { prisma } from "@/lib/prisma";
-
-const credentialsSchema = z.object({
-  format: z.enum(["csv"]).default("csv"),
-});
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function csvCell(value: string | null): string {
+  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+}
+
+/**
+ * The handout sheet an admin gives the class: one line per student with the
+ * code they sign in with and the password they start with.
+ *
+ * A custom password is never stored anywhere — the browser sends it once at
+ * commit time and the server forgets it — so that column says so instead of
+ * inventing a password that would not work.
+ */
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string; importId: string }> }
@@ -23,12 +31,17 @@ export async function GET(
     select: {
       id: true,
       fileName: true,
-      fileHash: true,
       cohortId: true,
       schoolId: true,
       passwordPolicy: true,
-      warnings: true,
       createdAt: true,
+      cohort: {
+        select: {
+          label: true,
+          passwordSeedYear: true,
+          passwordPolicy: true,
+        },
+      },
     },
   });
 
@@ -36,44 +49,66 @@ export async function GET(
     return NextResponse.json({ error: "Import not found" }, { status: 404 });
   }
 
-  // Get the cohort members created/updated by this import
-  const members = await prisma.cohortMember.findMany({
-    where: {
-      cohortId,
-      // We can't directly link to import, so we use the import timestamp as a proxy
-      // In a real implementation, you'd track which members came from which import
-    },
+  const members = (await prisma.cohortMember.findMany({
+    where: { cohortId, status: "ACTIVE" },
+    orderBy: { user: { studentCode: "asc" } },
     select: {
-      id: true,
-      status: true,
       user: {
         select: {
-          id: true,
           studentCode: true,
           displayName: true,
           email: true,
         },
       },
     },
-  });
+  })) as Array<{
+    user: { studentCode: string | null; displayName: string | null; email: string };
+  }>;
 
-  // Generate CSV
-  const csvRows = [
-    "student_code,display_name,email,cohort_id,cohort_label,import_file,imported_at,password_policy",
+  const policy =
+    importRecord.passwordPolicy === "CUSTOM" ||
+    importRecord.cohort.passwordPolicy === "CUSTOM"
+      ? "CUSTOM"
+      : "DEFAULT";
+  const password =
+    policy === "DEFAULT"
+      ? defaultCohortPassword(importRecord.cohort.passwordSeedYear)
+      : "custom password set at import time";
+
+  const lines = [
+    [
+      "student_code",
+      "display_name",
+      "email",
+      "cohort",
+      "password",
+      "import_file",
+      "imported_at",
+    ]
+      .map(csvCell)
+      .join(","),
   ];
 
-  // Since we can't directly link members to imports without additional tracking,
-  // we'll note this limitation in the CSV
-  csvRows.push(
-    `,,,,,,${importRecord.fileName},${importRecord.createdAt.toISOString()},${importRecord.passwordPolicy}`
-  );
+  for (const member of members) {
+    lines.push(
+      [
+        member.user.studentCode,
+        member.user.displayName,
+        member.user.email,
+        importRecord.cohort.label,
+        password,
+        importRecord.fileName,
+        importRecord.createdAt.toISOString(),
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+  }
 
-  const csv = csvRows.join("\r\n");
-
-  return new NextResponse(csv, {
+  return new NextResponse(lines.join("\r\n"), {
     headers: {
-      "Content-Type": "text/csv",
-      "Content-Disposition": `attachment; filename="credentials-${importRecord.id}.csv"`,
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="credentials-${importRecord.cohort.label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.csv"`,
     },
   });
 }

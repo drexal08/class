@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, CalendarCheck, CalendarDays, GraduationCap, LayoutGrid, ListTodo } from "lucide-react";
+import {
+  Calculator,
+  CalendarCheck,
+  CalendarDays,
+  GraduationCap,
+  LayoutGrid,
+  ListTodo,
+  School,
+  ShieldCheck,
+} from "lucide-react";
 
 import type { Role } from "@/generated/prisma/client";
 import { cn } from "@/lib/utils";
@@ -18,7 +27,17 @@ const STUDENT_LINKS = [
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
 ] as const;
 
-export function PrimaryNav({ role, isAdmin }: { role: Role; isAdmin: boolean }) {
+export function PrimaryNav({
+  role,
+  isAdmin,
+  schoolHref,
+  platformHref,
+}: {
+  role: Role;
+  isAdmin: boolean;
+  schoolHref?: string | null;
+  platformHref?: string | null;
+}) {
   const pathname = usePathname();
   // The estimator is a student tool; admins keep access so they can inspect it.
   const showBridge = role === "STUDENT" || isAdmin;
@@ -66,6 +85,38 @@ export function PrimaryNav({ role, isAdmin }: { role: Role; isAdmin: boolean }) 
         >
           <Calculator className="size-4" strokeWidth={1.75} aria-hidden />
           <span className="hidden sm:inline">CLA Bridge</span>
+        </Link>
+      )}
+
+      {schoolHref && (
+        <Link
+          href={schoolHref}
+          aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+          className={cn(
+            "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+            pathname.startsWith("/admin")
+              ? "bg-secondary text-foreground"
+              : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+          )}
+        >
+          <School className="size-4" strokeWidth={1.75} aria-hidden />
+          <span className="hidden sm:inline">School Admin</span>
+        </Link>
+      )}
+
+      {platformHref && (
+        <Link
+          href={platformHref}
+          aria-current={pathname.startsWith("/platform") ? "page" : undefined}
+          className={cn(
+            "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+            pathname.startsWith("/platform")
+              ? "bg-secondary text-foreground"
+              : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+          )}
+        >
+          <ShieldCheck className="size-4" strokeWidth={1.75} aria-hidden />
+          <span className="hidden sm:inline">Platform</span>
         </Link>
       )}
     </nav>

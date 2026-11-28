@@ -391,12 +391,18 @@ model CohortImport {
   updated        Int
   skipped        Int
   warnings       Json
+  /// Student codes this import provisioned, so the credentials handout can
+  /// describe the roster as it was handed out rather than as it is today.
+  roster         Json?
+  /// Per-row failures ("CODE: reason") kept with the import for the history.
+  errors         Json?
   passwordPolicy PasswordPolicy
   createdAt      DateTime       @default(now())
 
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   cohort Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
 
+  @@unique([cohortId, fileHash])
   @@index([cohortId, createdAt])
 }
 
@@ -890,7 +896,7 @@ model Term {
   gradeItems      GradeItem[]
   reportComments  ReportComment[]
 
-  @@unique([academicYear, name])
+  @@unique([schoolId, academicYear, name])
   @@index([schoolId, isActive])
 }
 

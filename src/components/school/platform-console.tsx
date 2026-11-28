@@ -78,7 +78,7 @@ export function PlatformConsole({ schools }: { schools: PlatformSchoolView[] }) 
       <aside
         className={cn(
           "flex flex-col border-r border-border bg-card transition-all duration-200",
-          sidebarCollapsed ? "w-16" : "w-64"
+          sidebarCollapsed ? "w-16" : "w-52"
         )}
         aria-label="Platform navigation"
       >
@@ -108,7 +108,7 @@ export function PlatformConsole({ schools }: { schools: PlatformSchoolView[] }) 
                   key={tab.value}
                   variant={activeTab === tab.value ? "default" : "ghost"}
                   className={cn(
-                    "w-full justify-start gap-3 text-left transition-colors",
+                    "w-full justify-start gap-3 transition-colors",
                     sidebarCollapsed && "justify-center px-2"
                   )}
                   onClick={() => setActiveTab(tab.value)}
@@ -116,12 +116,7 @@ export function PlatformConsole({ schools }: { schools: PlatformSchoolView[] }) 
                   title={sidebarCollapsed ? tab.label : undefined}
                 >
                   <span className="flex-shrink-0">{tab.icon}</span>
-                  {!sidebarCollapsed && (
-                    <span className="flex-1 text-left">
-                      <span className="font-medium block">{tab.label}</span>
-                      <span className="text-xs text-muted-foreground block truncate">{tab.description}</span>
-                    </span>
-                  )}
+                  {!sidebarCollapsed && <span className="font-medium">{tab.label}</span>}
                 </Button>
               ))}
             </div>

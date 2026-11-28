@@ -1,18 +1,35 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Users, GraduationCap, AlertTriangle, Upload, RotateCcw, Settings, Building2, UserPlus, MoreHorizontal, ArrowRight, Copy, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CohortImport } from "@/components/cohort/cohort-import";
+import { ImportHistory } from "@/components/school/import-history";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { ImportReadiness } from "@/lib/sdms/import-target";
 
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { promoteCohortAction } from "@/lib/actions/promotion-action";
+import { rotateCohortCodeAction } from "@/lib/actions/cohort-actions";
+import {
+  promoteSchoolTeacherAction,
+  reviewTeacherJoinAction,
+} from "@/lib/actions/school-admin-actions";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 
 type AdminTab = "teachers" | "cohorts" | "disputes" | "imports" | "codes" | "settings" | "promotion";
 
@@ -20,7 +37,7 @@ const TABS: { value: AdminTab; label: string; icon: React.ReactNode; description
   { value: "teachers", label: "Teachers", icon: <Users className="h-4 w-4" />, description: "Manage teacher memberships and approvals" },
   { value: "cohorts", label: "Cohorts", icon: <GraduationCap className="h-4 w-4" />, description: "View and manage cohorts" },
   { value: "disputes", label: "Disputes", icon: <AlertTriangle className="h-4 w-4" />, description: "Handle claim disputes" },
-  { value: "imports", label: "Imports", icon: <Upload className="h-4 w-4" />, description: "Import history and new imports" },
+  { value: "imports", label: "Imports", icon: <Upload className="h-4 w-4" />, description: "Upload workbooks and review past imports" },
   { value: "codes", label: "Join Codes", icon: <RotateCcw className="h-4 w-4" />, description: "Manage school and cohort join codes" },
   { value: "promotion", label: "Promotion", icon: <ArrowRight className="h-4 w-4" />, description: "Promote cohorts to next academic year" },
   { value: "settings", label: "Settings", icon: <Settings className="h-4 w-4" />, description: "School configuration" },
@@ -58,9 +75,15 @@ interface SchoolAdminLayoutProps {
   school: School;
   cohorts: Cohort[];
   members: Member[];
+  importReadiness: ImportReadiness;
 }
 
-export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayoutProps) {
+export function SchoolAdminLayout({
+  school,
+  cohorts,
+  members,
+  importReadiness,
+}: SchoolAdminLayoutProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>("teachers");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const router = useRouter();
@@ -77,7 +100,7 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
       <aside
         className={cn(
           "flex flex-col border-r border-border bg-card transition-all duration-200",
-          sidebarCollapsed ? "w-16" : "w-64"
+          sidebarCollapsed ? "w-16" : "w-52"
         )}
         aria-label="School admin navigation"
       >
@@ -109,7 +132,7 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
                   key={tab.value}
                   variant={activeTab === tab.value ? "default" : "ghost"}
                   className={cn(
-                    "w-full justify-start gap-3 text-left transition-colors",
+                    "w-full justify-start gap-3 transition-colors",
                     sidebarCollapsed && "justify-center px-2"
                   )}
                   onClick={() => {
@@ -123,12 +146,7 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
                   title={sidebarCollapsed ? tab.label : undefined}
                 >
                   <span className="flex-shrink-0">{tab.icon}</span>
-                  {!sidebarCollapsed && (
-                    <span className="flex-1 text-left">
-                      <span className="font-medium block">{tab.label}</span>
-                      <span className="text-xs text-muted-foreground block truncate">{tab.description}</span>
-                    </span>
-                  )}
+                  {!sidebarCollapsed && <span className="font-medium">{tab.label}</span>}
                 </Button>
               ))}
             </div>
@@ -158,7 +176,13 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
             {activeTab === "teachers" && <TeachersTab schoolId={school.id} members={members} requiresApproval={school.requiresApproval} />}
             {activeTab === "cohorts" && <CohortsTab cohorts={cohorts} />}
             {activeTab === "disputes" && <DisputesTab cohorts={cohorts} />}
-            {activeTab === "imports" && <ImportsTab schoolId={school.id} cohorts={cohorts} />}
+            {activeTab === "imports" && (
+              <ImportsTab
+                schoolId={school.id}
+                cohorts={cohorts}
+                importReadiness={importReadiness}
+              />
+            )}
             {activeTab === "codes" && <CodesTab schoolId={school.id} schoolCode={school.joinCodes[0]?.code ?? null} cohorts={cohorts} />}
             {activeTab === "promotion" && <PromotionTab schoolId={school.id} cohorts={cohorts} />}
             {activeTab === "settings" && <SettingsTab school={school} />}
@@ -170,6 +194,27 @@ export function SchoolAdminLayout({ school, cohorts, members }: SchoolAdminLayou
 }
 
 function TeachersTab({ schoolId, members, requiresApproval }: { schoolId: string; members: Member[]; requiresApproval: boolean }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  function review(memberId: string, decision: "ACTIVE" | "REJECTED") {
+    startTransition(async () => {
+      const result = await reviewTeacherJoinAction(schoolId, memberId, decision);
+      if (result.error) toast.error(result.error);
+      else toast.success(decision === "ACTIVE" ? "Teacher approved" : "Request rejected");
+      router.refresh();
+    });
+  }
+
+  function promote(memberId: string) {
+    startTransition(async () => {
+      const result = await promoteSchoolTeacherAction(schoolId, memberId);
+      if (result.error) toast.error(result.error);
+      else toast.success("Teacher promoted to admin");
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-6">
       <Card>
@@ -177,7 +222,8 @@ function TeachersTab({ schoolId, members, requiresApproval }: { schoolId: string
           <div>
             <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" /> Staff</CardTitle>
             <CardDescription>
-              Pending requests require approval. Active teachers can be promoted to admin.
+              Teachers join with the school code. Pending requests require approval, and active
+              teachers can be promoted to admin.
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -208,12 +254,33 @@ function TeachersTab({ schoolId, members, requiresApproval }: { schoolId: string
                   </Badge>
                   {member.status === "PENDING" && (
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm">Approve</Button>
-                      <Button variant="destructive" size="sm">Reject</Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => review(member.id, "ACTIVE")}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => review(member.id, "REJECTED")}
+                      >
+                        Reject
+                      </Button>
                     </div>
                   )}
                   {member.status === "ACTIVE" && member.role === "TEACHER" && (
-                    <Button variant="outline" size="sm">Promote to Admin</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => promote(member.id)}
+                    >
+                      Promote to Admin
+                    </Button>
                   )}
                 </div>
               </div>
@@ -299,33 +366,129 @@ function DisputesTab({ cohorts }: { cohorts: Cohort[] }) {
   );
 }
 
-function ImportsTab({ schoolId, cohorts }: { schoolId: string; cohorts: Cohort[] }) {
+function ImportsTab({
+  schoolId,
+  cohorts,
+  importReadiness,
+}: {
+  schoolId: string;
+  cohorts: Cohort[];
+  importReadiness: ImportReadiness;
+}) {
+  const [historyCohortId, setHistoryCohortId] = useState("");
+  const selectedCohortId = historyCohortId || cohorts[0]?.id || "";
+
   return (
     <div className="space-y-6">
+      <CohortImport schoolId={schoolId} readiness={importReadiness} />
+
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Upload className="h-5 w-5" /> Import History</CardTitle>
-          <CardDescription>View past imports and start new ones</CardDescription>
+          <CardTitle className="flex items-center gap-2">
+            <GraduationCap className="h-5 w-5" /> Cohorts in this school
+          </CardTitle>
+          <CardDescription>
+            Open a cohort to import a single class workbook or review its roster.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="rounded-lg border border-dashed border-border p-8 text-center">
-            <Upload className="mx-auto h-12 w-12 text-muted-foreground" />
-            <p className="mt-4 text-muted-foreground">Import history and new import</p>
-            <p className="mt-2 text-sm text-muted-foreground">Upload a spreadsheet to create or update cohorts</p>
-          </div>
+          {cohorts.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+              No cohorts yet. The first workbook you import creates them.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+              {cohorts.map((cohort) => (
+                <li
+                  key={cohort.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div>
+                    <p className="font-medium">{cohort.label}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {cohort.grade} &bull; {cohort.combination.name} &bull;{" "}
+                      {cohort.academicYear}/{cohort.academicYear + 1} &bull;{" "}
+                      {cohort._count.members} students
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="rounded bg-secondary px-2 py-1 font-mono text-sm">
+                      {cohort.joinCodes[0]?.code ?? "—"}
+                    </code>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/admin/cohort/${cohort.id}`}>Open</Link>
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
+
+      {selectedCohortId && (
+        <div className="space-y-3">
+          {cohorts.length > 1 && (
+            <div className="flex items-center gap-3">
+              <Label htmlFor="import-history-cohort" className="whitespace-nowrap">
+                History for
+              </Label>
+              <Select
+                value={selectedCohortId}
+                onValueChange={setHistoryCohortId}
+              >
+                <SelectTrigger id="import-history-cohort" className="w-64">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {cohorts.map((cohort) => (
+                    <SelectItem key={cohort.id} value={cohort.id}>
+                      {cohort.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <ImportHistory key={selectedCohortId} cohortId={selectedCohortId} />
+        </div>
+      )}
     </div>
   );
 }
 
 function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolCode: string | null; cohorts: Cohort[] }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  async function copy(code: string | null, label: string) {
+    if (!code) {
+      toast.error(`No ${label} code yet`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success(`${label} code copied`);
+    } catch {
+      toast.error("Could not copy the code");
+    }
+  }
+
+  function rotateCohortCode(cohortId: string, label: string) {
+    startTransition(async () => {
+      const result = await rotateCohortCodeAction(cohortId);
+      if (result.error) toast.error(result.error);
+      else toast.success(`${label} code rotated`);
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><RotateCcw className="h-5 w-5" /> Join Codes</CardTitle>
-          <CardDescription>Manage school and cohort join codes</CardDescription>
+          <CardDescription>Share the school code with teachers, and the cohort codes with students</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
@@ -333,11 +496,16 @@ function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolC
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-medium">School Join Code</p>
-                  <p className="text-sm text-muted-foreground">Permanent code for teachers to join this school</p>
+                  <p className="text-sm text-muted-foreground">
+                    Permanent code teachers use to join this school
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <code className="rounded bg-secondary px-3 py-1 font-mono text-lg">{schoolCode ?? "—"}</code>
-                  <Button variant="outline" size="sm">Copy</Button>
+                  <Button variant="outline" size="sm" onClick={() => void copy(schoolCode, "School")}>
+                    <Copy className="mr-2 h-4 w-4" aria-hidden />
+                    Copy
+                  </Button>
                 </div>
               </div>
             </div>
@@ -355,8 +523,22 @@ function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolC
                     </div>
                     <div className="flex items-center gap-2">
                       <code className="rounded bg-secondary px-3 py-1 font-mono">{cohort.joinCodes[0]?.code ?? "—"}</code>
-                      <Button variant="outline" size="sm">Rotate</Button>
-                      <Button variant="outline" size="sm">Copy</Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => rotateCohortCode(cohort.id, cohort.label)}
+                      >
+                        Rotate
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void copy(cohort.joinCodes[0]?.code ?? null, cohort.label)}
+                      >
+                        <Copy className="mr-2 h-4 w-4" aria-hidden />
+                        Copy
+                      </Button>
                     </div>
                   </div>
                 ))}

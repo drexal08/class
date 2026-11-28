@@ -1,11 +1,30 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { requireCohortManager } from "@/lib/sdms/access";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+type ImportHistoryRow = {
+  id: string;
+  fileName: string;
+  fileHash: string;
+  importedById: string | null;
+  rows: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  warnings: unknown;
+  passwordPolicy: string;
+  createdAt: Date;
+};
+
+type ImporterRow = {
+  id: string;
+  displayName: string | null;
+  email: string;
+};
 
 export async function GET(
   request: Request,
@@ -14,7 +33,7 @@ export async function GET(
   const { id: cohortId } = await params;
   await requireCohortManager(cohortId);
 
-  const imports = await prisma.cohortImport.findMany({
+  const imports = (await prisma.cohortImport.findMany({
     where: { cohortId },
     orderBy: { createdAt: "desc" },
     select: {
@@ -29,14 +48,47 @@ export async function GET(
       warnings: true,
       passwordPolicy: true,
       createdAt: true,
-      importer: {
-        select: {
-          displayName: true,
-          email: true,
-        },
-      },
     },
-  });
+  })) as ImportHistoryRow[];
 
-  return NextResponse.json(imports);
+  // `importedById` is a plain column rather than a relation, so the names are
+  // resolved with one extra query instead of a join.
+  const importerIds = [
+    ...new Set(
+      imports
+        .map((item) => item.importedById)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const importers = importerIds.length
+    ? ((await prisma.user.findMany({
+        where: { id: { in: importerIds } },
+        select: { id: true, displayName: true, email: true },
+      })) as ImporterRow[])
+    : [];
+  const importerById = new Map<string, ImporterRow>(
+    importers.map((user) => [user.id, user]),
+  );
+
+  return NextResponse.json(
+    imports.map((item) => ({
+      id: item.id,
+      fileName: item.fileName,
+      fileHash: item.fileHash,
+      rows: item.rows,
+      created: item.created,
+      updated: item.updated,
+      skipped: item.skipped,
+      passwordPolicy: item.passwordPolicy,
+      createdAt: item.createdAt.toISOString(),
+      warnings: Array.isArray(item.warnings)
+        ? item.warnings.filter(
+            (warning: unknown): warning is string => typeof warning === "string",
+          )
+        : [],
+      importer: item.importedById
+        ? (importerById.get(item.importedById) ?? null)
+        : null,
+    })),
+  );
 }

@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCohortRoster, exportClaimStatusCsv } from "@/lib/data/school-admin";
+import { isDevAuthEnabled, isFirebaseAdminConfigured } from "@/lib/env";
 import { requireCohortManager } from "@/lib/sdms/access";
+import { importReadiness } from "@/lib/sdms/import-target";
 
 export const metadata: Metadata = { title: "Cohort detail" };
 export const dynamic = "force-dynamic";
@@ -24,6 +26,12 @@ export default async function CohortDetailPage({
   const { user, cohort: cohortData } = await requireCohortManager(id);
   const cohort = await getCohortRoster(id);
   if (!cohort) notFound();
+
+  const readiness = importReadiness({
+    firebaseAdmin: isFirebaseAdminConfigured(),
+    studentEmailDomain: Boolean(process.env.NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN),
+    devAuth: isDevAuthEnabled(),
+  });
 
   return (
     <div className="container-page py-8">
@@ -50,7 +58,12 @@ export default async function CohortDetailPage({
 
       <div className="space-y-6">
         <section>
-          <CohortImport cohortId={cohort.id} />
+          <CohortImport
+            schoolId={cohort.schoolId}
+            cohortId={cohort.id}
+            cohortLabel={cohort.label}
+            readiness={readiness}
+          />
         </section>
 
         <section>

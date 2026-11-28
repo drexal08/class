@@ -8,6 +8,7 @@ import { PrimaryNav } from "@/components/shell/primary-nav";
 import { UserMenu } from "@/components/shell/user-menu";
 import { Button } from "@/components/ui/button";
 import { listNotifications } from "@/lib/data/notifications";
+import { getConsoleLinks } from "@/lib/data/school-admin";
 import { siteConfig } from "@/lib/site";
 import type { SessionUser } from "@/lib/types";
 
@@ -16,7 +17,9 @@ import type { SessionUser } from "@/lib/types";
  * Suspense boundary. Waiting for the bell before sending any HTML delayed the
  * first paint of every page for a menu most people open rarely.
  */
-export function AppHeader({ user }: { user: SessionUser }) {
+export async function AppHeader({ user }: { user: SessionUser }) {
+  const { schoolHref, platformHref } = await getConsoleLinks(user);
+
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
       <div className="container-page flex h-16 items-center gap-4">
@@ -28,7 +31,12 @@ export function AppHeader({ user }: { user: SessionUser }) {
           <LogoLockup nameClassName="hidden sm:inline" />
         </Link>
 
-        <PrimaryNav role={user.role} isAdmin={user.isAdmin} />
+        <PrimaryNav
+          role={user.role}
+          isAdmin={user.isAdmin}
+          schoolHref={schoolHref}
+          platformHref={platformHref}
+        />
 
         <div className="ml-auto flex items-center gap-1">
           <Suspense fallback={<NotificationBellFallback />}>

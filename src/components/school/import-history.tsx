@@ -1,20 +1,24 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { format } from "date-fns";
+import { Download, FileSpreadsheet, Loader2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, FileSpreadsheet, Download, RotateCcw } from "lucide-react";
-import { format } from "date-fns";
 
 interface ImportHistoryItem {
   id: string;
   fileName: string;
   fileHash: string;
-  importedById: string;
   rows: number;
   created: number;
   updated: number;
@@ -25,141 +29,81 @@ interface ImportHistoryItem {
   importer: {
     displayName: string | null;
     email: string;
-  };
+  } | null;
 }
 
-interface ImportHistoryProps {
-  cohortId: string;
-  schoolId: string;
+async function fetchImports(
+  cohortId: string,
+  signal?: AbortSignal,
+): Promise<ImportHistoryItem[]> {
+  const res = await fetch(`/api/admin/cohort/${cohortId}/import-history`, { signal });
+  if (!res.ok) throw new Error("Failed to load import history");
+  return (await res.json()) as ImportHistoryItem[];
 }
 
-interface ImportListProps {
-  imports: ImportHistoryItem[];
-  loading: boolean;
-  onDownloadCredentials: (importId: string) => void;
-  onReImport: (importId: string) => void;
-}
-
-function ImportList({ imports, loading, onDownloadCredentials, onReImport }: ImportListProps) {
-  if (loading) {
-    return (
-      <div className="flex justify-center py-8">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (imports.length === 0) {
-    return (
-      <p className="text-center text-muted-foreground py-8">No imports yet</p>
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      {imports.map((imp) => (
-        <div key={imp.id} className="rounded-lg border border-border p-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <p className="font-medium">{imp.fileName}</p>
-              <p className="text-sm text-muted-foreground flex flex-wrap gap-4">
-                <span>
-                  <Badge variant="outline">{imp.rows} rows</Badge>
-                </span>
-                <span className="text-muted-foreground">
-                  {imp.created} created · {imp.updated} updated · {imp.skipped} skipped
-                </span>
-                <span className="text-muted-foreground">
-                  {imp.passwordPolicy} password policy
-                </span>
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Imported by {imp.importer.displayName ?? imp.importer.email} on{" "}
-                {format(new Date(imp.createdAt), "yyyy-MM-dd HH:mm:ss")}
-              </p>
-              {imp.warnings.length > 0 && (
-                <p className="text-xs text-warning mt-1">
-                  Warnings: {imp.warnings.join("; ")}
-                </p>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2 shrink-0">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onDownloadCredentials(imp.id)}
-                disabled={imports.length === 0}
-              >
-                <Download className="mr-2 h-4 w-4" /> Credentials
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onReImport(imp.id)}
-              >
-                <RotateCcw className="mr-2 h-4 w-4" /> Re-import
-              </Button>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function ImportHistory({ cohortId, schoolId }: ImportHistoryProps) {
-  const router = useRouter();
+export function ImportHistory({ cohortId }: { cohortId: string }) {
   const [imports, setImports] = useState<ImportHistoryItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [pending, startTransition] = useTransition();
 
-  async function loadImports() {
+  // The list is the point of this panel, so it loads as soon as the cohort is
+  // known rather than waiting for a button press.
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    fetchImports(cohortId, controller.signal)
+      .then((data) => {
+        if (!cancelled) setImports(data);
+      })
+      .catch((error: unknown) => {
+        if (cancelled || controller.signal.aborted) return;
+        toast.error(
+          error instanceof Error ? error.message : "Failed to load import history",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [cohortId]);
+
+  async function refresh() {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/cohort/${cohortId}/import-history`);
-      if (!res.ok) throw new Error("Failed to load import history");
-      const data = await res.json();
-      setImports(data);
+      setImports(await fetchImports(cohortId));
     } catch (error) {
-      toast.error("Failed to load import history");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to load import history",
+      );
     } finally {
       setLoading(false);
     }
   }
 
-  async function reImport(importId: string) {
-    startTransition(async () => {
-      try {
-        const res = await fetch(`/api/admin/cohort/${cohortId}/re-import`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ importId }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Re-import failed");
-        toast.success(`Re-imported: ${data.created} created, ${data.updated} updated`);
-        router.refresh();
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Re-import failed");
-      }
-    });
-  }
-
   async function downloadCredentials(importId: string) {
     startTransition(async () => {
       try {
-        const res = await fetch(`/api/admin/cohort/${cohortId}/import/${importId}/credentials`);
+        const res = await fetch(
+          `/api/admin/cohort/${cohortId}/import/${importId}/credentials`,
+        );
         if (!res.ok) throw new Error("Failed to download credentials");
         const blob = await res.blob();
         const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `credentials-${importId}.csv`;
-        a.click();
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `credentials-${importId}.csv`;
+        anchor.click();
         window.URL.revokeObjectURL(url);
         toast.success("Credentials downloaded");
       } catch (error) {
-        toast.error("Failed to download credentials");
+        toast.error(
+          error instanceof Error ? error.message : "Failed to download credentials",
+        );
       }
     });
   }
@@ -167,19 +111,82 @@ export function ImportHistory({ cohortId, schoolId }: ImportHistoryProps) {
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-4">
-        <CardTitle className="flex items-center gap-2">
-          <span className="h-5 w-5" />
-          Import history
-        </CardTitle>
-        <CardDescription>View and manage past imports for this cohort</CardDescription>
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <FileSpreadsheet className="h-5 w-5 text-muted-foreground" aria-hidden />
+            Import history
+          </CardTitle>
+          <CardDescription>
+            Past imports for this cohort, with the credentials handout for each one.
+          </CardDescription>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void refresh()}
+          disabled={loading}
+        >
+          {loading ? (
+            <Loader2 className="animate-spin" aria-hidden />
+          ) : (
+            <RefreshCw aria-hidden />
+          )}
+          Refresh
+        </Button>
       </CardHeader>
       <CardContent>
-        <ImportList
-          imports={imports}
-          loading={loading}
-          onDownloadCredentials={downloadCredentials}
-          onReImport={reImport}
-        />
+        {loading && imports.length === 0 ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden />
+          </div>
+        ) : imports.length === 0 ? (
+          <p className="py-8 text-center text-muted-foreground">
+            No imports yet for this cohort.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {imports.map((item) => (
+              <li key={item.id} className="rounded-lg border border-border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{item.fileName}</p>
+                    <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                      <Badge variant="outline">{item.rows} rows</Badge>
+                      <span>
+                        {item.created} created &middot; {item.updated} updated &middot;{" "}
+                        {item.skipped} skipped
+                      </span>
+                      <span>{item.passwordPolicy} password policy</span>
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Imported by{" "}
+                      {item.importer
+                        ? (item.importer.displayName ?? item.importer.email)
+                        : "a removed account"}{" "}
+                      on {format(new Date(item.createdAt), "yyyy-MM-dd HH:mm")}
+                    </p>
+                    {item.warnings.length > 0 && (
+                      <p className="mt-1 text-xs text-warning">
+                        Warnings: {item.warnings.join("; ")}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadCredentials(item.id)}
+                    disabled={pending}
+                  >
+                    <Download aria-hidden />
+                    Credentials
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </CardContent>
     </Card>
   );

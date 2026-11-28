@@ -103,11 +103,44 @@ export async function getSchoolAdminOverview(schoolId: string) {
           grade: true,
           academicYear: true,
           combination: { select: { name: true, shortName: true, stream: true } },
+          joinCodes: {
+            where: { kind: "COHORT" },
+            select: { code: true },
+            take: 1,
+          },
           _count: { select: { members: true, courses: true } },
         },
       },
     },
   });
+}
+
+/**
+ * Where the console links in the main navigation should point.
+ *
+ * A school admin reaches the school console through their own school; a
+ * platform superuser reaches the platform console. Students and ordinary
+ * teachers get neither.
+ */
+export async function getConsoleLinks(user: {
+  id: string;
+  platformRole?: string;
+}): Promise<{ schoolHref: string | null; platformHref: string | null }> {
+  const membership = await prisma.schoolMember.findFirst({
+    where: {
+      userId: user.id,
+      role: "ADMIN",
+      status: "ACTIVE",
+      school: { disabledAt: null },
+    },
+    select: { schoolId: true },
+    orderBy: { requestedAt: "asc" },
+  });
+
+  return {
+    schoolHref: membership ? `/admin?school=${membership.schoolId}` : null,
+    platformHref: user.platformRole === "SUPERUSER" ? "/platform" : null,
+  };
 }
 
 export async function getCohortRoster(cohortId: string) {
