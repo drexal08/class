@@ -1,21 +1,35 @@
 import { NextResponse } from "next/server";
 
-import { requireCohortManager } from "@/lib/sdms/access";
-import { defaultCohortPassword } from "@/lib/sdms/import-normalization";
 import { prisma } from "@/lib/prisma";
+import { requireCohortManager } from "@/lib/sdms/access";
+import { csvRow } from "@/lib/sdms/csv";
+import { defaultCohortPassword } from "@/lib/sdms/import-normalization";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function csvCell(value: string | null): string {
-  return `"${String(value ?? "").replace(/"/g, '""')}"`;
-}
+type MemberRow = {
+  id: string;
+  status: string;
+  claimedAt: Date | null;
+  user: {
+    studentCode: string | null;
+    displayName: string | null;
+    email: string;
+    passwordOverridden: boolean;
+  };
+};
+
+type ClaimStatus = "CLAIMED" | "UNCLAIMED" | "DISPUTED";
 
 /**
- * The handout sheet an admin gives the class: one line per student with the
- * code they sign in with and the password they start with.
+ * The handout sheet an admin gives the class: one line per imported student
+ * with the code they sign in with, the password they start with, and whether
+ * that student has actually claimed their profile yet.
  *
- * A custom password is never stored anywhere — the browser sends it once at
+ * The rows come from the import's roster snapshot, not from the live cohort
+ * membership, so the file describes the import the admin clicked on. A
+ * custom password is never stored anywhere — the browser sends it once at
  * commit time and the server forgets it — so that column says so instead of
  * inventing a password that would not work.
  */
@@ -34,6 +48,7 @@ export async function GET(
       cohortId: true,
       schoolId: true,
       passwordPolicy: true,
+      roster: true,
       createdAt: true,
       cohort: {
         select: {
@@ -50,58 +65,119 @@ export async function GET(
   }
 
   const members = (await prisma.cohortMember.findMany({
-    where: { cohortId, status: "ACTIVE" },
+    where: { cohortId },
     orderBy: { user: { studentCode: "asc" } },
     select: {
+      id: true,
+      status: true,
+      claimedAt: true,
       user: {
         select: {
           studentCode: true,
           displayName: true,
           email: true,
+          passwordOverridden: true,
         },
       },
     },
-  })) as Array<{
-    user: { studentCode: string | null; displayName: string | null; email: string };
-  }>;
+  })) as MemberRow[];
+
+  // An open dispute is what the admin needs to act on, so it outranks the
+  // claimed flag in the export.
+  const disputedMemberIds = new Set(
+    (
+      (await prisma.claimDispute.findMany({
+        where: { memberId: { in: members.map((member) => member.id) }, resolvedAt: null },
+        select: { memberId: true },
+      })) as Array<{ memberId: string }>
+    ).map((dispute) => dispute.memberId),
+  );
+
+  const memberByCode = new Map(
+    members
+      .filter((member) => member.user.studentCode)
+      .map((member) => [member.user.studentCode as string, member]),
+  );
 
   const policy =
     importRecord.passwordPolicy === "CUSTOM" ||
     importRecord.cohort.passwordPolicy === "CUSTOM"
       ? "CUSTOM"
       : "DEFAULT";
-  const password =
-    policy === "DEFAULT"
-      ? defaultCohortPassword(importRecord.cohort.passwordSeedYear)
-      : "custom password set at import time";
+  const defaultPassword = defaultCohortPassword(
+    importRecord.cohort.passwordSeedYear,
+  );
+
+  // The roster is the list of codes the import wrote. Older imports predate
+  // the snapshot, so they fall back to the live membership of that cohort.
+  const storedRoster: unknown = importRecord.roster;
+  const roster: string[] = Array.isArray(storedRoster)
+    ? storedRoster.filter(
+        (code): code is string => typeof code === "string" && code.length > 0,
+      )
+    : members
+        .map((member) => member.user.studentCode)
+        .filter((code): code is string => Boolean(code));
 
   const lines = [
-    [
+    csvRow([
       "student_code",
       "display_name",
       "email",
       "cohort",
+      "claim_status",
+      "membership_status",
       "password",
       "import_file",
       "imported_at",
-    ]
-      .map(csvCell)
-      .join(","),
+    ]),
   ];
 
-  for (const member of members) {
+  for (const code of roster) {
+    const member = memberByCode.get(code);
+
+    if (!member) {
+      lines.push(
+        csvRow([
+          code,
+          "",
+          "",
+          importRecord.cohort.label,
+          "UNCLAIMED",
+          "MISSING",
+          "not in the cohort roster",
+          importRecord.fileName,
+          importRecord.createdAt.toISOString(),
+        ]),
+      );
+      continue;
+    }
+
+    const claimStatus: ClaimStatus = disputedMemberIds.has(member.id)
+      ? "DISPUTED"
+      : member.claimedAt
+        ? "CLAIMED"
+        : "UNCLAIMED";
+
+    const password =
+      policy === "CUSTOM"
+        ? "custom password set at import time"
+        : member.user.passwordOverridden
+          ? "changed by the student"
+          : defaultPassword;
+
     lines.push(
-      [
-        member.user.studentCode,
+      csvRow([
+        code,
         member.user.displayName,
         member.user.email,
         importRecord.cohort.label,
+        claimStatus,
+        member.status,
         password,
         importRecord.fileName,
         importRecord.createdAt.toISOString(),
-      ]
-        .map(csvCell)
-        .join(","),
+      ]),
     );
   }
 

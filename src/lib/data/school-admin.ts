@@ -2,6 +2,7 @@ import "server-only";
 
 import { requireUser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
+import type { PlatformSchoolView } from "@/components/school/platform-console";
 import {
   requireCohortAccess,
   requireSchoolAdmin,
@@ -35,9 +36,9 @@ export async function listAdminSchools() {
 }
 
 /** Platform structure and counts only; no student rows are returned. */
-export async function listPlatformSchools() {
+export async function listPlatformSchools(): Promise<PlatformSchoolView[]> {
   await requireSuperuser();
-  const schools = await prisma.school.findMany({
+  const schools = (await prisma.school.findMany({
     orderBy: [{ isLegacy: "asc" }, { createdAt: "desc" }],
     select: {
       id: true,
@@ -45,7 +46,6 @@ export async function listPlatformSchools() {
       slug: true,
       disabledAt: true,
       isLegacy: true,
-      createdAt: true,
       joinCodes: {
         where: { kind: "SCHOOL" },
         select: { code: true },
@@ -55,19 +55,50 @@ export async function listPlatformSchools() {
         where: { role: "ADMIN", status: "ACTIVE" },
         select: { user: { select: { displayName: true, email: true } } },
       },
-      cohorts: { select: { _count: { select: { members: true } } } },
-      _count: { select: { members: true, cohorts: true, courses: true } },
+      cohorts: {
+        select: {
+          _count: {
+            select: {
+              members: { where: { status: "ACTIVE", user: { role: "STUDENT" } } },
+            },
+          },
+        },
+      },
+      _count: {
+        select: {
+          members: { where: { status: "ACTIVE" } },
+          cohorts: true,
+          courses: true,
+        },
+      },
     },
-  });
-  return schools.map((school: {
+  })) as Array<{
+    id: string;
+    name: string;
+    slug: string;
+    disabledAt: Date | null;
+    isLegacy: boolean;
+    joinCodes: Array<{ code: string }>;
+    members: Array<{ user: { displayName: string | null; email: string } }>;
     cohorts: Array<{ _count: { members: number } }>;
-    [key: string]: unknown;
-  }) => ({
-    ...school,
+    _count: { members: number; cohorts: number; courses: number };
+  }>;
+
+  return schools.map((school) => ({
+    id: school.id,
+    name: school.name,
+    slug: school.slug,
+    code: school.joinCodes[0]?.code ?? null,
+    admins: school.members.map((member) => member.user.displayName ?? member.user.email),
+    teacherCount: school._count.members,
+    cohortCount: school._count.cohorts,
+    courseCount: school._count.courses,
     studentCount: school.cohorts.reduce(
-      (total: number, cohort) => total + cohort._count.members,
+      (total, cohort) => total + cohort._count.members,
       0,
     ),
+    disabled: school.disabledAt !== null,
+    isLegacy: school.isLegacy,
   }));
 }
 

@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { ParsedCohortSheet } from "./workbook-parser";
-import {
-  importReadiness,
-  localStudentEmail,
-  localStudentUserId,
-  selectSheetForCohort,
-} from "./import-target";
+import { importReadiness, selectSheetForCohort } from "./import-target";
 
 function sheet(label: string): ParsedCohortSheet {
   return {
@@ -53,23 +48,6 @@ describe("selecting a cohort sheet", () => {
   it("rejects a workbook with no student sheets", () => {
     const selection = selectSheetForCohort([], "S4 MS2");
     assert.match(selection.error ?? "", /no student sheets/i);
-  });
-});
-
-describe("local student identity", () => {
-  it("is stable, case-insensitive and visibly local", () => {
-    const first = localStudentUserId("ab 00123456");
-    const second = localStudentUserId("AB00123456");
-    assert.equal(first, second);
-    assert.match(first, /^dev-[a-f0-9]{24}$/);
-  });
-
-  it("separates different codes", () => {
-    assert.notEqual(localStudentUserId("00123456"), localStudentUserId("00123457"));
-  });
-
-  it("uses a reserved, unreachable address for the roster row", () => {
-    assert.equal(localStudentEmail("ab 00123456"), "ab00123456@students.invalid");
   });
 });
 

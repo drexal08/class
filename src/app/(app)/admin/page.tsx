@@ -4,8 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getSchoolAdminOverview, listTeacherSchools } from "@/lib/data/school-admin";
 import { SchoolAdminLayout } from "@/components/school/school-admin-layout";
 import { JoinSchoolPrompt } from "@/components/school/join-school-prompt";
-import { isDevAuthEnabled, isFirebaseAdminConfigured } from "@/lib/env";
-import { importReadiness } from "@/lib/sdms/import-target";
+import { currentImportReadiness } from "@/lib/sdms/import-readiness";
 
 export const metadata: Metadata = { title: "School admin" };
 export const dynamic = "force-dynamic";
@@ -57,11 +56,7 @@ export default async function SchoolAdminPage({
     const overview = await getSchoolAdminOverview(schoolId);
     if (!overview) notFound();
 
-    const readiness = importReadiness({
-      firebaseAdmin: isFirebaseAdminConfigured(),
-      studentEmailDomain: Boolean(process.env.NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN),
-      devAuth: isDevAuthEnabled(),
-    });
+    const readiness = await currentImportReadiness();
 
     return (
       <SchoolAdminLayout

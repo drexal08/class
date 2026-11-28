@@ -3,16 +3,11 @@ import { notFound } from "next/navigation";
 
 import { CohortImport } from "@/components/cohort/cohort-import";
 import { CombinationManager } from "@/components/school/combination-manager";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { getCurrentUser } from "@/lib/auth/session";
-import { getCohortRoster, exportClaimStatusCsv } from "@/lib/data/school-admin";
-import { isDevAuthEnabled, isFirebaseAdminConfigured } from "@/lib/env";
+import { getCohortRoster } from "@/lib/data/school-admin";
 import { requireCohortManager } from "@/lib/sdms/access";
-import { importReadiness } from "@/lib/sdms/import-target";
+import { currentImportReadiness } from "@/lib/sdms/import-readiness";
 
 export const metadata: Metadata = { title: "Cohort detail" };
 export const dynamic = "force-dynamic";
@@ -23,15 +18,11 @@ export default async function CohortDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { user, cohort: cohortData } = await requireCohortManager(id);
+  await requireCohortManager(id);
   const cohort = await getCohortRoster(id);
   if (!cohort) notFound();
 
-  const readiness = importReadiness({
-    firebaseAdmin: isFirebaseAdminConfigured(),
-    studentEmailDomain: Boolean(process.env.NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN),
-    devAuth: isDevAuthEnabled(),
-  });
+  const readiness = await currentImportReadiness();
 
   return (
     <div className="container-page py-8">

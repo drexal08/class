@@ -1,15 +1,133 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { Auth } from "firebase-admin/auth";
 
+import { createFirebaseSession, getCurrentUser } from "@/lib/auth/session";
 import { getAdminAuth } from "@/lib/firebase/admin";
-import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { destroySession, createFirebaseSession } from "@/lib/auth/session";
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Current password is required"),
   newPassword: z.string().min(8, "New password must be at least 8 characters"),
 });
+
+/**
+ * Verifies the current password against Firebase Identity Toolkit.
+ *
+ * A successful sign-in both proves the password and yields a fresh id token,
+ * so the session can be renewed without asking the user to sign in again.
+ */
+async function verifyCurrentPassword(
+  apiKey: string,
+  email: string,
+  currentPassword: string,
+): Promise<{ idToken: string } | { error: string }> {
+  const response = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email,
+        password: currentPassword,
+        returnSecureToken: true,
+      }),
+    },
+  );
+
+  const data = (await response.json().catch(() => null)) as {
+    idToken?: string;
+  } | null;
+
+  if (!response.ok || !data?.idToken) {
+    return { error: "Current password is incorrect" };
+  }
+  return { idToken: data.idToken };
+}
+
+/**
+ * Every Firebase UID linked to this account.
+ *
+ * A student who signs in with a student code and then sets their own
+ * password keeps the same credentials, so all linked UIDs are updated.
+ */
+async function linkedFirebaseUids(
+  admin: Auth,
+  userId: string,
+  email: string,
+): Promise<string[]> {
+  const identities = (await prisma.authIdentity.findMany({
+    where: { userId, provider: "firebase" },
+    select: { providerUid: true },
+  })) as Array<{ providerUid: string }>;
+
+  const uids = new Set(identities.map((identity) => identity.providerUid));
+
+  // The account may predate AuthIdentity rows, so the email lookup is the
+  // fallback source of the UID.
+  try {
+    const firebaseUser = await admin.getUserByEmail(email);
+    uids.add(firebaseUser.uid);
+  } catch {
+    // No Firebase account for this email: the identities above may still cover it.
+  }
+
+  return [...uids];
+}
+
+/** Writes the new password to every linked Firebase account. */
+async function applyNewPassword(
+  admin: Auth,
+  firebaseUids: string[],
+  newPassword: string,
+): Promise<boolean> {
+  try {
+    await Promise.all(
+      firebaseUids.map((uid) => admin.updateUser(uid, { password: newPassword })),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Records the change on the LMS side.
+ *
+ * `passwordOverridden` is what stops a later import from resetting the
+ * student's password back to the cohort default.
+ */
+async function recordPasswordChange(userId: string): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordOverridden: true },
+  });
+
+  await prisma.auditEvent.create({
+    data: {
+      actorId: userId,
+      action: "PASSWORD_CHANGED",
+      targetType: "User",
+      targetId: userId,
+    },
+  });
+}
+
+/** Signs every other device out. Revocation is keyed by Firebase UID. */
+async function revokeOtherSessions(
+  admin: Auth,
+  firebaseUids: string[],
+): Promise<void> {
+  await Promise.all(
+    firebaseUids.map(async (uid) => {
+      try {
+        await admin.revokeRefreshTokens(uid);
+      } catch {
+        // A revoked or missing session is not worth failing the change over.
+      }
+    }),
+  );
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +158,6 @@ export async function POST(request: Request) {
 
   const { currentPassword, newPassword } = parsed.data;
 
-  // Verify current password using Firebase Identity Toolkit
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -54,67 +171,29 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No email on account" }, { status: 400 });
   }
 
-  // Verify current password
-  const verifyResponse = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email,
-        password: currentPassword,
-        returnSecureToken: true,
-      }),
-    }
-  );
-
-  const verifyData = await verifyResponse.json();
-  if (!verifyResponse.ok) {
-    return NextResponse.json({ error: "Current password is incorrect" }, { status: 401 });
+  const verified = await verifyCurrentPassword(apiKey, email, currentPassword);
+  if ("error" in verified) {
+    return NextResponse.json({ error: verified.error }, { status: 401 });
   }
 
-  // Update password in Firebase for all linked identities
-  // Get all auth identities for this user
-  const identities = await prisma.authIdentity.findMany({
-    where: { userId: user.id },
-    select: { providerId: true, provider: true },
-  });
+  // The password lives on the Firebase user record, not on the LMS row.
+  const firebaseUids = await linkedFirebaseUids(admin, user.id, email);
+  if (firebaseUids.length === 0) {
+    return NextResponse.json(
+      { error: "No Firebase account is linked to this login" },
+      { status: 409 },
+    );
+  }
 
-  // Update password for each Firebase UID (they may be different per provider)
-  // In practice, Firebase uses a single password per user record (by email)
-  // But we should also update the primary Firebase user
-  try {
-    const firebaseUser = await admin.getUserByEmail(email);
-    await admin.updateUser(firebaseUser.uid, { password: newPassword });
-  } catch {
+  if (!(await applyNewPassword(admin, firebaseUids, newPassword))) {
     return NextResponse.json({ error: "Failed to update password in Firebase" }, { status: 500 });
   }
 
-  // Update passwordOverridden flag
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordOverridden: true },
-  });
-
-  // Revoke all sessions (this will force re-login on all devices)
-  try {
-    await admin.revokeRefreshTokens(user.id);
-  } catch {
-    // Ignore revocation errors
-  }
+  await recordPasswordChange(user.id);
+  await revokeOtherSessions(admin, firebaseUids);
 
   // Create new session cookie with the new password
-  await createFirebaseSession(verifyData.idToken);
-
-  // Audit event
-  await prisma.auditEvent.create({
-    data: {
-      actorId: user.id,
-      action: "PASSWORD_CHANGED",
-      targetType: "User",
-      targetId: user.id,
-    },
-  });
+  await createFirebaseSession(verified.idToken);
 
   return NextResponse.json({ ok: true });
 }

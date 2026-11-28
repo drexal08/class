@@ -1,15 +1,16 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { ClaimRequiredError } from "@/lib/auth/claim";
 import { AuthError } from "@/lib/auth/guards";
-import { isDevAuthEnabled } from "@/lib/env";
-import { getAdminAuth } from "@/lib/firebase/admin";
 import { prisma } from "@/lib/prisma";
 import { requireCohortManager, requireSchoolAdmin } from "@/lib/sdms/access";
-import { importReadiness, selectSheetForCohort } from "@/lib/sdms/import-target";
+import { computeSheetDiff } from "@/lib/sdms/import-diff";
+import { currentImportReadiness } from "@/lib/sdms/import-readiness";
+import { selectSheetForCohort } from "@/lib/sdms/import-target";
+import { studentAuthEmail } from "@/lib/sdms/import-normalization";
+import { localStudentEmail } from "@/lib/sdms/local-identity";
 import { sdmsSecret } from "@/lib/sdms/secret";
-import { parseWorkbook } from "@/lib/sdms/workbook-parser";
+import { parseWorkbook, type ParsedCohortSheet, type WorkbookIssue, type WorkbookParseResult } from "@/lib/sdms/workbook-parser";
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 const PREVIEW_TTL_MINUTES = 30;
@@ -23,16 +24,189 @@ function generateToken(): string {
   return randomBytes(32).toString("hex");
 }
 
-async function currentReadiness() {
-  const adminAuth = await getAdminAuth();
-  return importReadiness({
-    firebaseAdmin: Boolean(adminAuth),
-    studentEmailDomain: Boolean(process.env.NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN),
-    devAuth: isDevAuthEnabled(),
-  });
+/** Checks the uploaded file before it is parsed. */
+function validateUpload(file: File): string | null {
+  if (file.size === 0) return "That file is empty.";
+  if (file.size > MAX_FILE_SIZE) return "Workbooks may be at most 8 MB.";
+  if (!/\.xlsx$/i.test(file.name)) {
+    return "Only .xlsx workbooks are supported. Save the file as .xlsx first.";
+  }
+  return null;
+}
+
+/**
+ * Resolves who is importing and what they may touch.
+ *
+ * The cohort page is the common entry point and is usable by the cohort's
+ * teachers; a school-wide import is restricted to school admins.
+ */
+type ImportTarget =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      schoolId: string;
+      cohortLabel: string | null;
+      actorId: string;
+    };
+
+async function resolveImportTarget(
+  cohortId: string | null,
+  requestedSchoolId: string | null,
+): Promise<ImportTarget> {
+  if (cohortId) {
+    const access = await requireCohortManager(cohortId);
+    return {
+      ok: true,
+      schoolId: access.cohort.schoolId,
+      cohortLabel: access.cohort.label,
+      actorId: access.user.id,
+    };
+  }
+  if (!requestedSchoolId) {
+    return { ok: false, error: "Choose a school before importing." };
+  }
+  const access = await requireSchoolAdmin(requestedSchoolId);
+  return {
+    ok: true,
+    schoolId: access.school.id,
+    cohortLabel: null,
+    actorId: access.user.id,
+  };
+}
+
+/** Parses the uploaded workbook and returns the sheets this import covers. */
+async function readWorkbook(
+  file: File,
+  cohortLabel: string | null,
+): Promise<
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      sheets: ParsedCohortSheet[];
+      warnings: WorkbookIssue[];
+      fileHash: string;
+    }
+> {
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  let parsed: WorkbookParseResult;
+  try {
+    parsed = await parseWorkbook(buffer, file.name, {
+      importYear: new Date().getFullYear(),
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message.startsWith("Workbooks may")
+        ? error.message
+        : "That file could not be read as an .xlsx workbook.";
+    return { ok: false, error: message };
+  }
+
+  if (parsed.errors.length > 0) {
+    return {
+      ok: false,
+      error: parsed.errors[0]?.message ?? "The workbook has errors.",
+    };
+  }
+
+  let sheets = parsed.sheets;
+  if (cohortLabel) {
+    const selection = selectSheetForCohort(parsed.sheets, cohortLabel);
+    if (selection.error || !selection.sheet) {
+      return {
+        ok: false,
+        error: selection.error ?? "The workbook has no usable sheet.",
+      };
+    }
+    sheets = [selection.sheet];
+  }
+
+  if (sheets.length === 0) {
+    return { ok: false, error: "The workbook contains no student sheets." };
+  }
+
+  const selectedNames = new Set(sheets.map((sheet) => sheet.sheetName));
+  return {
+    ok: true,
+    sheets,
+    warnings: parsed.warnings.filter((warning) => selectedNames.has(warning.sheetName)),
+    fileHash: createHash("sha256").update(buffer).digest("hex"),
+  };
 }
 
 export const runtime = "nodejs";
+/** The sheet summary the admin sees in the preview panel. */
+function describeSheets(sheets: ParsedCohortSheet[]) {
+  return sheets.map((sheet) => ({
+    sheetName: sheet.sheetName,
+    label: sheet.label,
+    rows: sheet.students.length,
+    grade: sheet.grade,
+    combination: sheet.combination,
+    academicYear: sheet.academicYear.label,
+  }));
+}
+
+/** The override password is never stored; the browser resends it at commit. */
+async function storePreview(input: {
+  schoolId: string;
+  actorId: string;
+  cohortId: string | null;
+  fileName: string;
+  fileHash: string;
+  sheets: ParsedCohortSheet[];
+  warnings: WorkbookIssue[];
+  totalRows: number;
+  hasOverride: boolean;
+}): Promise<{ token: string; commitKey: string; expiresAt: Date }> {
+  const token = generateToken();
+  const commitKey = generateToken();
+  const expiresAt = new Date(Date.now() + PREVIEW_TTL_MINUTES * 60 * 1000);
+
+  await prisma.importPreview.create({
+    data: {
+      schoolId: input.schoolId,
+      createdById: input.actorId,
+      tokenHash: hashToken(token),
+      commitKey: hashToken(commitKey),
+      fileName: input.fileName,
+      fileHash: input.fileHash,
+      payload: {
+        cohortId: input.cohortId,
+        sheets: input.sheets,
+        warnings: input.warnings,
+        totalRows: input.totalRows,
+        passwordPolicies: input.sheets.map((sheet) => ({
+          sheetName: sheet.sheetName,
+          passwordPolicy: input.hasOverride ? "CUSTOM" : "DEFAULT",
+          passwordSeedYear: sheet.academicYear.startYear,
+        })),
+      },
+      expiresAt,
+    },
+  });
+
+  return { token, commitKey, expiresAt };
+}
+
+/** The diff is computed against the live database before anything is written. */
+async function computeDiffs(
+  schoolId: string,
+  sheets: ParsedCohortSheet[],
+) {
+  const readiness = await currentImportReadiness();
+  const domain = process.env.NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN;
+  const emailFor =
+    readiness.mode === "firebase" && domain
+      ? (code: string) => studentAuthEmail(code, domain)
+      : (code: string) => localStudentEmail(code);
+  const diffs = [];
+  for (const sheet of sheets) {
+    diffs.push(await computeSheetDiff(schoolId, sheet, emailFor));
+  }
+  return { readiness, diffs };
+}
+
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
@@ -42,43 +216,19 @@ export async function POST(request: Request) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Choose an .xlsx workbook to import." }, { status: 400 });
     }
-    if (file.size === 0) {
-      return NextResponse.json({ error: "That file is empty." }, { status: 400 });
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      return NextResponse.json(
-        { error: "Workbooks may be at most 8 MB." },
-        { status: 400 },
-      );
-    }
-    if (!/\.xlsx$/i.test(file.name)) {
-      return NextResponse.json(
-        { error: "Only .xlsx workbooks are supported. Save the file as .xlsx first." },
-        { status: 400 },
-      );
+    const uploadProblem = validateUpload(file);
+    if (uploadProblem) {
+      return NextResponse.json({ error: uploadProblem }, { status: 400 });
     }
 
     const cohortId = formData.get("cohortId")?.toString() || null;
     const requestedSchoolId = formData.get("schoolId")?.toString() || null;
 
-    // The cohort page is the common entry point and is usable by the cohort's
-    // teachers; a school-wide import is restricted to school admins.
-    let schoolId: string;
-    let cohortLabel: string | null = null;
-    let actorId: string;
-    if (cohortId) {
-      const access = await requireCohortManager(cohortId);
-      schoolId = access.cohort.schoolId;
-      cohortLabel = access.cohort.label;
-      actorId = access.user.id;
-    } else {
-      if (!requestedSchoolId) {
-        return NextResponse.json({ error: "Choose a school before importing." }, { status: 400 });
-      }
-      const access = await requireSchoolAdmin(requestedSchoolId);
-      schoolId = access.school.id;
-      actorId = access.user.id;
+    const target = await resolveImportTarget(cohortId, requestedSchoolId);
+    if (!target.ok) {
+      return NextResponse.json({ error: target.error }, { status: 400 });
     }
+    const { schoolId, cohortLabel, actorId } = target;
 
     const overridePassword = formData.get("overridePassword")?.toString() || undefined;
     if (overridePassword && overridePassword.length < MIN_OVERRIDE_PASSWORD) {
@@ -88,51 +238,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    let parsed;
-    try {
-      parsed = await parseWorkbook(buffer, file.name, {
-        importYear: new Date().getFullYear(),
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error && error.message.startsWith("Workbooks may")
-          ? error.message
-          : "That file could not be read as an .xlsx workbook.";
-      return NextResponse.json({ error: message }, { status: 400 });
+    const workbook = await readWorkbook(file, cohortLabel);
+    if (!workbook.ok) {
+      return NextResponse.json({ error: workbook.error }, { status: 400 });
     }
-
-    if (parsed.errors.length > 0) {
-      return NextResponse.json(
-        {
-          error: parsed.errors[0]?.message ?? "The workbook has errors.",
-          errors: parsed.errors,
-          warnings: parsed.warnings,
-        },
-        { status: 400 },
-      );
-    }
-
-    let sheets = parsed.sheets;
-    if (cohortLabel) {
-      const selection = selectSheetForCohort(parsed.sheets, cohortLabel);
-      if (selection.error || !selection.sheet) {
-        const message = selection.error ?? "The workbook has no usable sheet.";
-        return NextResponse.json(
-          { error: message, errors: [{ message }] },
-          { status: 400 },
-        );
-      }
-      sheets = [selection.sheet];
-    }
-
-    if (sheets.length === 0) {
-      return NextResponse.json(
-        { error: "The workbook contains no student sheets." },
-        { status: 400 },
-      );
-    }
+    const { sheets, warnings, fileHash } = workbook;
 
     const totalRows = sheets.reduce((sum, sheet) => sum + sheet.students.length, 0);
     if (totalRows === 0) {
@@ -142,55 +252,31 @@ export async function POST(request: Request) {
       );
     }
 
-    const selectedNames = new Set(sheets.map((sheet) => sheet.sheetName));
-    const warnings = parsed.warnings.filter((warning) => selectedNames.has(warning.sheetName));
+    const { readiness, diffs } = await computeDiffs(schoolId, sheets);
 
-    const token = generateToken();
-    const commitKey = generateToken();
-    const expiresAt = new Date(Date.now() + PREVIEW_TTL_MINUTES * 60 * 1000);
-
-    await prisma.importPreview.create({
-      data: {
-        schoolId,
-        createdById: actorId,
-        tokenHash: hashToken(token),
-        commitKey: hashToken(commitKey),
-        fileName: file.name,
-        fileHash: createHash("sha256").update(buffer).digest("hex"),
-        payload: {
-          cohortId,
-          sheets,
-          warnings,
-          totalRows,
-          // The override password itself is never stored: the browser sends it
-          // again at commit time, so a database leak cannot reveal it.
-          passwordPolicies: sheets.map((sheet) => ({
-            sheetName: sheet.sheetName,
-            passwordPolicy: overridePassword ? "CUSTOM" : "DEFAULT",
-            passwordSeedYear: sheet.academicYear.startYear,
-          })),
-        },
-        expiresAt,
-      },
+    const { token, commitKey, expiresAt } = await storePreview({
+      schoolId,
+      actorId,
+      cohortId,
+      fileName: file.name,
+      fileHash,
+      sheets,
+      warnings,
+      totalRows,
+      hasOverride: Boolean(overridePassword),
     });
 
     return NextResponse.json({
       token,
       commitKey,
       expiresAt: expiresAt.toISOString(),
-      readiness: currentReadiness(),
+      readiness,
       preview: {
         cohortLabel,
         totalRows,
-        sheets: sheets.map((sheet) => ({
-          sheetName: sheet.sheetName,
-          label: sheet.label,
-          rows: sheet.students.length,
-          grade: sheet.grade,
-          combination: sheet.combination,
-          academicYear: sheet.academicYear.label,
-        })),
+        sheets: describeSheets(sheets),
         warnings,
+        diffs,
       },
     });
   } catch (error) {

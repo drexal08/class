@@ -38,6 +38,16 @@ type PreviewSheet = {
   academicYear: string;
 };
 
+type PreviewDiff = {
+  sheetName: string;
+  cohortLabel: string;
+  cohortId: string | null;
+  creates: number;
+  updates: number;
+  absentees: number;
+  conflicts: string[];
+};
+
 type PreviewResponse = {
   token: string;
   commitKey: string;
@@ -47,6 +57,7 @@ type PreviewResponse = {
     totalRows: number;
     sheets: PreviewSheet[];
     warnings: Array<{ sheetName: string; message: string }>;
+    diffs: PreviewDiff[];
   };
 };
 
@@ -54,6 +65,7 @@ type CommitResult = {
   created: number;
   updated: number;
   skipped: number;
+  absent: number;
   errors: string[];
 };
 
@@ -90,6 +102,7 @@ export function CohortImport({
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [overridePassword, setOverridePassword] = useState("");
+  const [completeRosterSheets, setCompleteRosterSheets] = useState<string[]>([]);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);
   const [step, setStep] = useState<Step>("upload");
@@ -117,6 +130,7 @@ export function CohortImport({
     setStep("upload");
     setError("");
     setOverridePassword("");
+    setCompleteRosterSheets([]);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -151,6 +165,7 @@ export function CohortImport({
 
       setPreview(data);
       setStep("preview");
+      setCompleteRosterSheets([]);
     } catch {
       setError("Upload failed. Check your connection and try again.");
     } finally {
@@ -171,6 +186,7 @@ export function CohortImport({
           token: preview.token,
           commitKey: preview.commitKey,
           overridePassword: overridePassword || undefined,
+          completeRosterSheets,
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -186,6 +202,7 @@ export function CohortImport({
         created: data.created,
         updated: data.updated,
         skipped: data.skipped,
+        absent: data.absent ?? 0,
         errors: data.errors ?? [],
       });
       setStep("done");
@@ -231,20 +248,12 @@ export function CohortImport({
           <form onSubmit={handlePreview} className="space-y-5">
             <div className="space-y-2">
               <Label htmlFor="import-file">Workbook (.xlsx)</Label>
-              <div
-                role="button"
-                tabIndex={disabled ? -1 : 0}
-                aria-disabled={disabled}
+              <button
+                type="button"
+                disabled={disabled}
                 aria-label="Choose an .xlsx workbook or drop one here"
                 onClick={() => {
                   if (!disabled) inputRef.current?.click();
-                }}
-                onKeyDown={(event) => {
-                  if (disabled) return;
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    inputRef.current?.click();
-                  }
                 }}
                 onDragOver={(event) => {
                   event.preventDefault();
@@ -258,7 +267,7 @@ export function CohortImport({
                   chooseFile(event.dataTransfer.files?.[0]);
                 }}
                 className={cn(
-                  "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/30 px-6 py-10 text-center transition-colors outline-none",
+                  "flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/30 px-6 py-10 text-center transition-colors outline-none",
                   "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                   dragging && "border-foreground bg-secondary",
                   disabled && "cursor-not-allowed opacity-60",
@@ -282,7 +291,7 @@ export function CohortImport({
                     </p>
                   </>
                 )}
-              </div>
+              </button>
               <input
                 ref={inputRef}
                 id="import-file"
@@ -324,8 +333,10 @@ export function CohortImport({
                 disabled={pending}
               />
               <p className="text-xs text-muted-foreground">
-                Used for every student account created by this import. The password is
-                never stored with the preview.
+                Sets the password for accounts this import creates. It is never
+                stored with the preview. Students who already changed their own
+                password keep it, and a re-import never resets anyone&apos;s
+                password.
               </p>
             </div>
 
@@ -386,6 +397,68 @@ export function CohortImport({
               </div>
             )}
 
+            {preview.preview.diffs.length > 0 && (
+              <div className="space-y-3">
+                <p className="text-sm font-medium">What this import will change</p>
+                {preview.preview.diffs.map((diff) => (
+                  <div
+                    key={diff.sheetName}
+                    className="rounded-lg border border-border px-4 py-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{diff.cohortLabel}</p>
+                      <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span className="text-success">{diff.creates} new</span>
+                        <span>{diff.updates} existing</span>
+                        {diff.absentees > 0 && (
+                          <span className="text-warning">
+                            {diff.absentees} missing
+                          </span>
+                        )}
+                      </p>
+                    </div>
+
+                    {diff.conflicts.length > 0 && (
+                      <div className="mt-3 rounded-md border border-danger/20 bg-danger-muted px-3 py-2 text-xs text-danger">
+                        <p className="font-medium">
+                          {diff.conflicts.length} row
+                          {diff.conflicts.length === 1 ? "" : "s"} will be skipped
+                        </p>
+                        <ul className="mt-1 space-y-1">
+                          {diff.conflicts.map((conflict) => (
+                            <li key={conflict}>{conflict}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {diff.absentees > 0 && (
+                      <label className="mt-3 flex items-start gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-4"
+                          checked={completeRosterSheets.includes(diff.sheetName)}
+                          onChange={(event) =>
+                            setCompleteRosterSheets((current) =>
+                              event.target.checked
+                                ? [...current, diff.sheetName]
+                                : current.filter((name) => name !== diff.sheetName),
+                            )
+                          }
+                        />
+                        <span className="text-muted-foreground">
+                          This sheet is the complete roster for {diff.cohortLabel}.
+                          Check this only if it lists every current student — the{" "}
+                          {diff.absentees} missing will be marked as having left
+                          and lose access to the class.
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-2">
               <Button type="button" onClick={handleCommit} disabled={pending}>
                 {pending && <Loader2 className="animate-spin" aria-hidden />}
@@ -408,7 +481,7 @@ export function CohortImport({
         )}
 
         {step === "done" && result && (
-          <div className="space-y-5" role="status" aria-live="polite">
+          <output className="block space-y-5">
             <div className="flex items-start gap-3 rounded-lg border border-success/20 bg-success-muted px-4 py-3 text-success">
               <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
               <div>
@@ -416,6 +489,7 @@ export function CohortImport({
                 <p className="mt-0.5 text-sm">
                   {result.created} created · {result.updated} updated ·{" "}
                   {result.skipped} skipped
+                  {result.absent > 0 && ` · ${result.absent} marked as left`}
                 </p>
               </div>
             </div>
@@ -441,7 +515,7 @@ export function CohortImport({
             <Button type="button" variant="outline" onClick={reset}>
               Import another workbook
             </Button>
-          </div>
+          </output>
         )}
       </CardContent>
     </Card>

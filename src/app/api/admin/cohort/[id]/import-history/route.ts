@@ -16,6 +16,7 @@ type ImportHistoryRow = {
   updated: number;
   skipped: number;
   warnings: unknown;
+  errors: unknown;
   passwordPolicy: string;
   createdAt: Date;
 };
@@ -46,6 +47,7 @@ export async function GET(
       updated: true,
       skipped: true,
       warnings: true,
+      errors: true,
       passwordPolicy: true,
       createdAt: true,
     },
@@ -84,6 +86,12 @@ export async function GET(
       warnings: Array.isArray(item.warnings)
         ? item.warnings.filter(
             (warning: unknown): warning is string => typeof warning === "string",
+          )
+        : [],
+      // Per-row failures from the import that produced this snapshot.
+      errors: Array.isArray(item.errors)
+        ? item.errors.filter(
+            (error: unknown): error is string => typeof error === "string",
           )
         : [],
       importer: item.importedById

@@ -24,6 +24,7 @@ interface ImportHistoryItem {
   updated: number;
   skipped: number;
   warnings: string[];
+  errors: string[];
   passwordPolicy: string;
   createdAt: string;
   importer: {
@@ -169,6 +170,11 @@ export function ImportHistory({ cohortId }: { cohortId: string }) {
                     {item.warnings.length > 0 && (
                       <p className="mt-1 text-xs text-warning">
                         Warnings: {item.warnings.join("; ")}
+                      </p>
+                    )}
+                    {item.errors?.length > 0 && (
+                      <p className="mt-1 text-xs text-danger">
+                        Skipped rows: {item.errors.join("; ")}
                       </p>
                     )}
                   </div>
