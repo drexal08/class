@@ -119,7 +119,7 @@ export function ClassworkGroup({
   return (
     <section>
       {title && (
-        <h2 className="mb-2 px-1 text-lg font-semibold tracking-tight">
+        <h2 className="micro-label mb-2 px-1">
           {title}
         </h2>
       )}

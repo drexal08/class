@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BookOpen, Building2, GraduationCap, Loader2, Search, Users } from "lucide-react";
 
-import { Panel, PanelEmpty, PanelHeader, PanelRowLine } from "@/components/platform/panel";
+import { Panel, PanelEmpty, PanelHeader, PanelRowLine } from "@/components/ui/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,58 +91,20 @@ export function GlobalSearch() {
     }
   }
 
-  const found =
-    (results?.schools?.length ?? 0) +
-    (results?.users?.length ?? 0) +
-    (results?.cohorts?.length ?? 0) +
-    (results?.courses?.length ?? 0);
-
   return (
     <Panel>
       <PanelHeader
         title="Search the platform"
         description="Look for a school, an account, a cohort or a class by any part of its name."
       />
-      <div className="grid gap-3 border-b border-border px-4 py-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-        <div className="space-y-1.5">
-          <Label htmlFor="global-search">Search</Label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              id="global-search"
-              placeholder="A name, an email, a student number…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void handleSearch();
-              }}
-              className="pl-9"
-            />
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="search-type">Kind</Label>
-          <Select
-            value={type}
-            onValueChange={(value) => setType(value as SearchType)}
-          >
-            <SelectTrigger id="search-type" className="w-40">
-              <SelectValue placeholder="Everything" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Everything</SelectItem>
-              <SelectItem value="schools">Schools</SelectItem>
-              <SelectItem value="users">Accounts</SelectItem>
-              <SelectItem value="cohorts">Cohorts</SelectItem>
-              <SelectItem value="courses">Classes</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <Button onClick={handleSearch} disabled={loading || !query.trim()}>
-          {loading ? <Loader2 className="animate-spin" /> : <Search />}
-          Search
-        </Button>
-      </div>
+      <SearchForm
+        query={query}
+        onQueryChange={setQuery}
+        type={type}
+        onTypeChange={setType}
+        loading={loading}
+        onSearch={() => void handleSearch()}
+      />
 
       {error ? (
         <p className="border-b border-border bg-danger-muted px-4 py-3 text-sm text-danger">
@@ -150,119 +112,186 @@ export function GlobalSearch() {
         </p>
       ) : null}
 
-      {results ? (
-        found === 0 ? (
-          <PanelEmpty>Nothing matched that search.</PanelEmpty>
-        ) : (
-          <div className="divide-y divide-border">
-            {results.schools && results.schools.length > 0 ? (
-              <ResultSection
-                title={`Schools (${results.schools.length})`}
-                icon={<Building2 className="size-4" />}
-                items={results.schools}
-                renderItem={(school) => (
-                  <>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">{school.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {school.slug} · {school.joinCodes[0]?.code ?? "no code"}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Badge variant={school.disabledAt ? "danger" : "success"}>
-                        {school.disabledAt ? "Disabled" : "Active"}
-                      </Badge>
-                      <Badge variant="outline">
-                        {school.isLegacy ? "Legacy" : "Standard"}
-                      </Badge>
-                    </div>
-                  </>
-                )}
-              />
-            ) : null}
-
-            {results.users && results.users.length > 0 ? (
-              <ResultSection
-                title={`Accounts (${results.users.length})`}
-                icon={<Users className="size-4" />}
-                items={results.users}
-                renderItem={(user) => (
-                  <>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">
-                        {user.displayName ?? "—"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {user.email}
-                        {user.studentCode ? (
-                          <span className="ml-1 font-mono">{user.studentCode}</span>
-                        ) : null}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Badge variant="outline">{user.role}</Badge>
-                      {user.platformRole && user.platformRole !== "USER" ? (
-                        <Badge variant="secondary">{user.platformRole}</Badge>
-                      ) : null}
-                    </div>
-                  </>
-                )}
-              />
-            ) : null}
-
-            {results.cohorts && results.cohorts.length > 0 ? (
-              <ResultSection
-                title={`Cohorts (${results.cohorts.length})`}
-                icon={<GraduationCap className="size-4" />}
-                items={results.cohorts}
-                renderItem={(cohort) => (
-                  <>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">{cohort.label}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {cohort.grade} · {cohort.combination.name} ·{" "}
-                        {cohort.academicYear}/{cohort.academicYear + 1} ·{" "}
-                        {cohort.school.name}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="shrink-0">
-                      {cohort._count.members} students
-                    </Badge>
-                  </>
-                )}
-              />
-            ) : null}
-
-            {results.courses && results.courses.length > 0 ? (
-              <ResultSection
-                title={`Classes (${results.courses.length})`}
-                icon={<BookOpen className="size-4" />}
-                items={results.courses}
-                renderItem={(course) => (
-                  <>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">{course.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {course.code} · {course.subject ?? "no subject"}
-                        {course.school ? ` · ${course.school.name}` : ""}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="shrink-0">
-                      {course.kind}
-                    </Badge>
-                  </>
-                )}
-              />
-            ) : null}
-          </div>
-        )
-      ) : (
-        <PanelEmpty>
-          Type something above and press Search.
-        </PanelEmpty>
-      )}
+      {results ? <SearchResults results={results} /> : <SearchIdle />}
     </Panel>
   );
+}
+
+/** The query, the kind of thing to look for, and the button. */
+function SearchForm({
+  query,
+  onQueryChange,
+  type,
+  onTypeChange,
+  loading,
+  onSearch,
+}: {
+  query: string;
+  onQueryChange: (value: string) => void;
+  type: SearchType;
+  onTypeChange: (value: SearchType) => void;
+  loading: boolean;
+  onSearch: () => void;
+}) {
+  return (
+    <div className="grid gap-3 border-b border-border px-4 py-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+      <div className="space-y-1.5">
+        <Label htmlFor="global-search">Search</Label>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            id="global-search"
+            placeholder="A name, an email, a student number…"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") onSearch();
+            }}
+            className="pl-9"
+          />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="search-type">Kind</Label>
+        <Select value={type} onValueChange={(value) => onTypeChange(value as SearchType)}>
+          <SelectTrigger id="search-type" className="w-40">
+            <SelectValue placeholder="Everything" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Everything</SelectItem>
+            <SelectItem value="schools">Schools</SelectItem>
+            <SelectItem value="users">Accounts</SelectItem>
+            <SelectItem value="cohorts">Cohorts</SelectItem>
+            <SelectItem value="courses">Classes</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <Button onClick={onSearch} disabled={loading || !query.trim()}>
+        {loading ? <Loader2 className="animate-spin" /> : <Search />}
+        Search
+      </Button>
+    </div>
+  );
+}
+
+/** What came back, grouped by the kind of thing it is. */
+function SearchResults({ results }: { results: SearchResult }) {
+  const found =
+    (results.schools?.length ?? 0) +
+    (results.users?.length ?? 0) +
+    (results.cohorts?.length ?? 0) +
+    (results.courses?.length ?? 0);
+
+  if (found === 0) {
+    return <PanelEmpty>Nothing matched that search.</PanelEmpty>;
+  }
+
+  return (
+    <div className="divide-y divide-border">
+      {results.schools && results.schools.length > 0 ? (
+        <ResultSection
+          title={`Schools (${results.schools.length})`}
+          icon={<Building2 className="size-4" />}
+          items={results.schools}
+          renderItem={(school) => (
+            <>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{school.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {school.slug} · {school.joinCodes[0]?.code ?? "no code"}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge variant={school.disabledAt ? "danger" : "success"}>
+                  {school.disabledAt ? "Disabled" : "Active"}
+                </Badge>
+                <Badge variant="outline">
+                  {school.isLegacy ? "Legacy" : "Standard"}
+                </Badge>
+              </div>
+            </>
+          )}
+        />
+      ) : null}
+
+      {results.users && results.users.length > 0 ? (
+        <ResultSection
+          title={`Accounts (${results.users.length})`}
+          icon={<Users className="size-4" />}
+          items={results.users}
+          renderItem={(user) => (
+            <>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{user.displayName ?? "—"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {user.email}
+                  {user.studentCode ? (
+                    <span className="ml-1 font-mono">{user.studentCode}</span>
+                  ) : null}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge variant="outline">{user.role}</Badge>
+                {user.platformRole && user.platformRole !== "USER" ? (
+                  <Badge variant="secondary">{user.platformRole}</Badge>
+                ) : null}
+              </div>
+            </>
+          )}
+        />
+      ) : null}
+
+      {results.cohorts && results.cohorts.length > 0 ? (
+        <ResultSection
+          title={`Cohorts (${results.cohorts.length})`}
+          icon={<GraduationCap className="size-4" />}
+          items={results.cohorts}
+          renderItem={(cohort) => (
+            <>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{cohort.label}</p>
+                <p className="text-xs text-muted-foreground">
+                  {cohort.grade} · {cohort.combination.name} ·{" "}
+                  {cohort.academicYear}/{cohort.academicYear + 1} ·{" "}
+                  {cohort.school.name}
+                </p>
+              </div>
+              <Badge variant="outline" className="shrink-0">
+                {cohort._count.members} students
+              </Badge>
+            </>
+          )}
+        />
+      ) : null}
+
+      {results.courses && results.courses.length > 0 ? (
+        <ResultSection
+          title={`Classes (${results.courses.length})`}
+          icon={<BookOpen className="size-4" />}
+          items={results.courses}
+          renderItem={(course) => (
+            <>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{course.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {course.code} · {course.subject ?? "no subject"}
+                  {course.school ? ` · ${course.school.name}` : ""}
+                </p>
+              </div>
+              <Badge variant="outline" className="shrink-0">
+                {course.kind}
+              </Badge>
+            </>
+          )}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** The panel before anything has been searched for. */
+function SearchIdle() {
+  return <PanelEmpty>Type something above and press Search.</PanelEmpty>;
 }
 
 function ResultSection<T>({
@@ -278,7 +307,7 @@ function ResultSection<T>({
 }) {
   return (
     <section>
-      <h3 className="flex items-center gap-2 border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <h3 className="micro-label flex items-center gap-2 border-b border-border px-4 py-2">
         {icon}
         {title}
       </h3>

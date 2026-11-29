@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { Panel, PanelEmpty, PanelHeader } from "@/components/platform/panel";
+import { Panel, PanelEmpty, PanelHeader } from "@/components/ui/panel";
 import { Input } from "@/components/ui/input";
 import type { PlatformAuditRow } from "@/lib/data/platform-types";
 

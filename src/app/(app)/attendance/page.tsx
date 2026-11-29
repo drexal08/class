@@ -75,7 +75,7 @@ export default async function StudentAttendancePage({
 
       {attendance.records.length > 0 && (
         <section>
-          <h2 className="text-lg font-semibold tracking-tight">This month</h2>
+          <h2 className="micro-label">This month</h2>
           <ul className="mt-3 divide-y divide-border rounded-lg border border-border bg-card">
             {attendance.records.map((record, index) => (
               <li
@@ -102,7 +102,7 @@ export default async function StudentAttendancePage({
       )}
 
       <section>
-        <h2 className="text-lg font-semibold tracking-tight">
+        <h2 className="micro-label">
           Request an absence
         </h2>
         <p className="mt-1 mb-4 text-sm text-muted-foreground">

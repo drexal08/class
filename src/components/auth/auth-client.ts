@@ -91,6 +91,22 @@ function asOutcome(result: ExchangeResult): AuthOutcome {
   return result;
 }
 
+/**
+ * The second exchange.
+ *
+ * The token is refreshed before it is sent again, because the first exchange
+ * may have consumed it. The role rides along, and the answer is either a
+ * signed-in session or an error.
+ */
+async function retryWithRole(
+  idToken: () => Promise<string>,
+  role: Role,
+): Promise<AuthOutcome> {
+  return asOutcome(
+    await exchange({ idToken: await idToken(), intendedRole: role }),
+  );
+}
+
 export async function signInAction(formData: FormData): Promise<AuthOutcome> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
@@ -107,13 +123,8 @@ export async function signInAction(formData: FormData): Promise<AuthOutcome> {
     if (result.status === "needs-role") {
       return {
         ...result,
-        retry: async (role) =>
-          asOutcome(
-            await exchange({
-              idToken: await credential.user.getIdToken(true),
-              intendedRole: role,
-            }),
-          ),
+        retry: (role) =>
+          retryWithRole(() => credential.user.getIdToken(true), role),
       };
     }
 
@@ -148,13 +159,8 @@ export async function signUpAction(formData: FormData): Promise<AuthOutcome> {
     if (result.status === "needs-role") {
       return {
         ...result,
-        retry: async (chosen) =>
-          asOutcome(
-            await exchange({
-              idToken: await credential.user.getIdToken(true),
-              intendedRole: chosen,
-            }),
-          ),
+        retry: (chosen) =>
+          retryWithRole(() => credential.user.getIdToken(true), chosen),
       };
     }
 
@@ -183,13 +189,8 @@ export async function googleAction(role?: Role): Promise<AuthOutcome> {
     if (result.status === "needs-role") {
       return {
         ...result,
-        retry: async (chosen) =>
-          asOutcome(
-            await exchange({
-              idToken: await credential.user.getIdToken(true),
-              intendedRole: chosen,
-            }),
-          ),
+        retry: (chosen) =>
+          retryWithRole(() => credential.user.getIdToken(true), chosen),
       };
     }
 

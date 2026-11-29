@@ -1,6 +1,6 @@
 "use client";
 
-import { Panel, PanelHeader, PanelRowLine, PanelStats, PanelStat } from "@/components/platform/panel";
+import { Panel, PanelHeader, PanelRowLine, PanelStats, PanelStat } from "@/components/ui/panel";
 import { Badge } from "@/components/ui/badge";
 import type { PlatformSchoolView } from "@/lib/data/platform-types";
 

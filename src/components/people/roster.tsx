@@ -47,7 +47,7 @@ export function Roster({
   return (
     <section>
       <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <h2 className="micro-label">{title}</h2>
         <span className="text-sm text-muted-foreground">
           {members.length} {members.length === 1 ? "person" : "people"}
         </span>

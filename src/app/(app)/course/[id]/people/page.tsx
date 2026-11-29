@@ -33,7 +33,7 @@ export default async function PeoplePage({
       {course.canManage && (
         <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">
+            <h2 className="section-title">
               Invite students
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -68,7 +68,7 @@ export default async function PeoplePage({
       {course.isEnrolled && course.teacherId !== user.id && (
         <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">
+            <h2 className="section-title">
               Leave this class
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">

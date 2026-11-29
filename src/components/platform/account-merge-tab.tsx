@@ -4,7 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Merge } from "lucide-react";
 
-import { Panel, PanelEmpty, PanelHeader } from "@/components/platform/panel";
+import { Panel, PanelEmpty, PanelHeader } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -119,260 +119,346 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
         </p>
       ) : null}
 
-      <Panel>
-        <PanelHeader
-          title="Possible duplicates"
-          description={
-            groups.length === 0
-              ? "No two accounts share a student code, a name or an email name."
-              : `${groups.length} group${groups.length === 1 ? "" : "s"} share a student code, a name or an email name. Choose which account to keep and which to fold into it.`
-          }
-        />
-        {groups.length === 0 ? (
-          <PanelEmpty>
-            Nothing looks like a duplicate at the moment.
-          </PanelEmpty>
-        ) : (
-          <div className="divide-y divide-border">
-            {groups.map((group) => (
-              <div key={group.key} className="px-4 py-4">
-                <p className="flex items-center gap-2 text-xs uppercase tracking-[0.08em] text-muted-foreground">
-                  <AlertTriangle className="size-4 text-warning" />
-                  {group.reason}: {group.value} · {group.users.length} accounts
-                </p>
-                <ul className="mt-3 divide-y divide-border border border-border">
-                  {group.users.map((user) => (
-                    <li
-                      key={user.id}
-                      className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
-                    >
-                      <AccountSummary user={user} />
-                      <div className="flex shrink-0 gap-2">
-                        <Button
-                          size="sm"
-                          variant={primaryId === user.id ? "default" : "outline"}
-                          onClick={() => choosePrimary(user.id)}
-                          disabled={pending}
-                        >
-                          {primaryId === user.id ? "Kept" : "Keep this"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={
-                            duplicateId === user.id ? "destructive" : "outline"
-                          }
-                          onClick={() => chooseDuplicate(user.id)}
-                          disabled={pending}
-                        >
-                          {duplicateId === user.id ? "Will be merged" : "Merge this"}
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </Panel>
+      <DuplicateCandidates
+        groups={groups}
+        primaryId={primaryId}
+        duplicateId={duplicateId}
+        pending={pending}
+        onKeep={choosePrimary}
+        onMerge={chooseDuplicate}
+      />
 
       {primary && duplicate ? (
-        <Panel className="border-destructive/40">
-          <PanelHeader
-            title={
-              <span className="flex items-center gap-2 text-destructive">
-                <Merge className="size-4" />
-                Confirm the merge
-              </span>
-            }
-            description={`${duplicate.displayName || duplicate.email} is archived and everything attached to it moves to ${primary.displayName || primary.email}.`}
-          />
-          <div className="px-4 py-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="border border-border p-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-muted-foreground">
-                  Kept
-                </p>
-                <p className="mt-1 text-sm font-medium">
-                  {primary.displayName || primary.email}
-                </p>
-                <p className="text-xs text-muted-foreground">{primary.email}</p>
-              </div>
-              <div className="border border-border p-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-muted-foreground">
-                  Archived
-                </p>
-                <p className="mt-1 text-sm font-medium">
-                  {duplicate.displayName || duplicate.email}
-                </p>
-                <p className="text-xs text-muted-foreground">{duplicate.email}</p>
-              </div>
-            </div>
-
-            <dl className="mt-4 grid grid-cols-2 divide-x divide-y divide-border border border-border sm:grid-cols-4">
-              <MoveStat label="Classes" value={duplicate.ownedCourses} />
-              <MoveStat label="Enrolments" value={duplicate.enrollments} />
-              <MoveStat label="Submissions" value={duplicate.submissions} />
-              <MoveStat label="Attendance" value={duplicate.attendanceRecords} />
-              <MoveStat label="Grades" value={duplicate.gradeScores} />
-              <MoveStat label="Schools" value={duplicate.schools.length} />
-              <MoveStat label="Cohorts" value={duplicate.cohorts.length} />
-              <MoveStat label="Identities" value={duplicate.identities.length} />
-            </dl>
-
-            <form action={formAction} className="mt-4 space-y-3">
-              <input type="hidden" name="primaryUserId" value={primary.id} />
-              <input type="hidden" name="duplicateUserId" value={duplicate.id} />
-              <div className="max-w-xs space-y-1.5">
-                <Label htmlFor="merge-confirmation">
-                  Type MERGE to confirm
-                </Label>
-                <Input
-                  id="merge-confirmation"
-                  name="confirmation"
-                  value={confirmation}
-                  onChange={(event) => setConfirmation(event.target.value)}
-                  placeholder="MERGE"
-                  maxLength={5}
-                  autoComplete="off"
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="submit"
-                  variant="destructive"
-                  disabled={pending || confirmation !== "MERGE"}
-                >
-                  {pending ? "Merging…" : "Merge the accounts"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setPrimaryId(null);
-                    setDuplicateId(null);
-                    setConfirmation("");
-                  }}
-                  disabled={pending}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          </div>
-        </Panel>
+        <MergeConfirmation
+          primary={primary}
+          duplicate={duplicate}
+          confirmation={confirmation}
+          onConfirmationChange={setConfirmation}
+          action={formAction}
+          pending={pending}
+          onCancel={() => {
+            setPrimaryId(null);
+            setDuplicateId(null);
+            setConfirmation("");
+          }}
+        />
       ) : null}
 
-      <Panel>
-        <PanelHeader
-          title={`All accounts (${visibleUsers.length})`}
-          description="Every account that is not archived. The table scrolls sideways on a narrow screen."
-          actions={
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter by name, email or code"
-              aria-label="Filter the accounts"
-              className="w-64"
-            />
-          }
-        />
-        {visibleUsers.length === 0 ? (
-          <PanelEmpty>No account matches that filter.</PanelEmpty>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    Name
-                  </th>
-                  <th className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    Email
-                  </th>
-                  <th className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    Role
-                  </th>
-                  <th className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    Student code
-                  </th>
-                  <th className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    School
-                  </th>
-                  <th className="px-4 py-2 text-right text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    Classes
-                  </th>
-                  <th className="px-4 py-2 text-right text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    Enrolments
-                  </th>
-                  <th className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    Choose
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {visibleUsers.map((user) => (
-                  <tr
+      <AllAccounts
+        users={visibleUsers}
+        query={query}
+        onQueryChange={setQuery}
+        primaryId={primaryId}
+        duplicateId={duplicateId}
+        pending={pending}
+        onKeep={choosePrimary}
+        onMerge={chooseDuplicate}
+      />
+    </div>
+  );
+}
+
+/** The groups of accounts that look like the same person. */
+function DuplicateCandidates({
+  groups,
+  primaryId,
+  duplicateId,
+  pending,
+  onKeep,
+  onMerge,
+}: {
+  groups: DuplicateGroup[];
+  primaryId: string | null;
+  duplicateId: string | null;
+  pending: boolean;
+  onKeep: (id: string) => void;
+  onMerge: (id: string) => void;
+}) {
+  return (
+    <Panel>
+      <PanelHeader
+        title="Possible duplicates"
+        description={
+          groups.length === 0
+            ? "No two accounts share a student code, a name or an email name."
+            : `${groups.length} group${groups.length === 1 ? "" : "s"} share a student code, a name or an email name. Choose which account to keep and which to fold into it.`
+        }
+      />
+      {groups.length === 0 ? (
+        <PanelEmpty>Nothing looks like a duplicate at the moment.</PanelEmpty>
+      ) : (
+        <div className="divide-y divide-border">
+          {groups.map((group) => (
+            <div key={group.key} className="px-4 py-4">
+              <p className="micro-label flex items-center gap-2">
+                <AlertTriangle className="size-4 text-warning" />
+                {group.reason}: {group.value} · {group.users.length} accounts
+              </p>
+              <ul className="mt-3 divide-y divide-border border border-border">
+                {group.users.map((user) => (
+                  <li
                     key={user.id}
-                    className={
-                      primaryId === user.id || duplicateId === user.id
-                        ? "bg-secondary/50"
-                        : undefined
-                    }
+                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
                   >
-                    <td className="px-4 py-2 text-sm font-medium">
-                      {user.displayName || "—"}
-                    </td>
-                    <td className="px-4 py-2 text-xs">{user.email}</td>
-                    <td className="px-4 py-2 text-xs">
-                      {user.role}
-                      {user.platformRole !== "USER" ? (
-                        <span className="ml-1 text-muted-foreground">
-                          {user.platformRole}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-2 font-mono text-xs">
-                      {user.studentCode ?? "—"}
-                    </td>
-                    <td className="px-4 py-2 text-xs text-muted-foreground">
-                      {user.schools.length > 0 ? user.schools.join(", ") : "—"}
-                    </td>
-                    <td className="px-4 py-2 text-right text-xs tabular-nums">
-                      {user.ownedCourses}
-                    </td>
-                    <td className="px-4 py-2 text-right text-xs tabular-nums">
-                      {user.enrollments}
-                    </td>
-                    <td className="px-4 py-2">
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant={primaryId === user.id ? "default" : "outline"}
-                          onClick={() => choosePrimary(user.id)}
-                          disabled={pending}
-                        >
-                          {primaryId === user.id ? "Kept" : "Keep"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={
-                            duplicateId === user.id ? "destructive" : "outline"
-                          }
-                          onClick={() => chooseDuplicate(user.id)}
-                          disabled={pending}
-                        >
-                          {duplicateId === user.id ? "Merging" : "Merge"}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
+                    <AccountSummary user={user} />
+                    <MergeChoice
+                      user={user}
+                      primaryId={primaryId}
+                      duplicateId={duplicateId}
+                      pending={pending}
+                      onKeep={() => onKeep(user.id)}
+                      onMerge={() => onMerge(user.id)}
+                    />
+                  </li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/** The last step: what moves, and the word that commits it. */
+function MergeConfirmation({
+  primary,
+  duplicate,
+  confirmation,
+  onConfirmationChange,
+  action,
+  pending,
+  onCancel,
+}: {
+  primary: PlatformUserRow;
+  duplicate: PlatformUserRow;
+  confirmation: string;
+  onConfirmationChange: (value: string) => void;
+  action: (formData: FormData) => void;
+  pending: boolean;
+  onCancel: () => void;
+}) {
+  return (
+    <Panel className="border-destructive/40">
+      <PanelHeader
+        title={
+          <span className="flex items-center gap-2 text-destructive">
+            <Merge className="size-4" />
+            Confirm the merge
+          </span>
+        }
+        description={`${duplicate.displayName || duplicate.email} is archived and everything attached to it moves to ${primary.displayName || primary.email}.`}
+      />
+      <div className="px-4 py-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="border border-border p-3">
+            <p className="micro-label">Kept</p>
+            <p className="mt-1 text-sm font-medium">
+              {primary.displayName || primary.email}
+            </p>
+            <p className="text-xs text-muted-foreground">{primary.email}</p>
           </div>
-        )}
-      </Panel>
+          <div className="border border-border p-3">
+            <p className="micro-label">Archived</p>
+            <p className="mt-1 text-sm font-medium">
+              {duplicate.displayName || duplicate.email}
+            </p>
+            <p className="text-xs text-muted-foreground">{duplicate.email}</p>
+          </div>
+        </div>
+
+        <dl className="mt-4 grid grid-cols-2 divide-x divide-y divide-border border border-border sm:grid-cols-4">
+          <MoveStat label="Classes" value={duplicate.ownedCourses} />
+          <MoveStat label="Enrolments" value={duplicate.enrollments} />
+          <MoveStat label="Submissions" value={duplicate.submissions} />
+          <MoveStat label="Attendance" value={duplicate.attendanceRecords} />
+          <MoveStat label="Grades" value={duplicate.gradeScores} />
+          <MoveStat label="Schools" value={duplicate.schools.length} />
+          <MoveStat label="Cohorts" value={duplicate.cohorts.length} />
+          <MoveStat label="Identities" value={duplicate.identities.length} />
+        </dl>
+
+        <form action={action} className="mt-4 space-y-3">
+          <input type="hidden" name="primaryUserId" value={primary.id} />
+          <input type="hidden" name="duplicateUserId" value={duplicate.id} />
+          <div className="max-w-xs space-y-1.5">
+            <Label htmlFor="merge-confirmation">Type MERGE to confirm</Label>
+            <Input
+              id="merge-confirmation"
+              name="confirmation"
+              value={confirmation}
+              onChange={(event) => onConfirmationChange(event.target.value)}
+              placeholder="MERGE"
+              maxLength={5}
+              autoComplete="off"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={pending || confirmation !== "MERGE"}
+            >
+              {pending ? "Merging…" : "Merge the accounts"}
+            </Button>
+            <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </div>
+    </Panel>
+  );
+}
+
+/** Every account on the platform, with the same two choices on each row. */
+function AllAccounts({
+  users,
+  query,
+  onQueryChange,
+  primaryId,
+  duplicateId,
+  pending,
+  onKeep,
+  onMerge,
+}: {
+  users: PlatformUserRow[];
+  query: string;
+  onQueryChange: (value: string) => void;
+  primaryId: string | null;
+  duplicateId: string | null;
+  pending: boolean;
+  onKeep: (id: string) => void;
+  onMerge: (id: string) => void;
+}) {
+  return (
+    <Panel>
+      <PanelHeader
+        title={`All accounts (${users.length})`}
+        description="Every account that is not archived. The table scrolls sideways on a narrow screen."
+        actions={
+          <Input
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder="Filter by name, email or code"
+            aria-label="Filter the accounts"
+            className="w-64"
+          />
+        }
+      />
+      {users.length === 0 ? (
+        <PanelEmpty>No account matches that filter.</PanelEmpty>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[980px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border text-left">
+                <th className="px-4 py-2 micro-label">Name</th>
+                <th className="px-4 py-2 micro-label">Email</th>
+                <th className="px-4 py-2 micro-label">Role</th>
+                <th className="px-4 py-2 micro-label">Student code</th>
+                <th className="px-4 py-2 micro-label">School</th>
+                <th className="px-4 py-2 text-right micro-label">Classes</th>
+                <th className="px-4 py-2 text-right micro-label">Enrolments</th>
+                <th className="px-4 py-2 micro-label">Choose</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {users.map((user) => (
+                <tr
+                  key={user.id}
+                  className={
+                    primaryId === user.id || duplicateId === user.id
+                      ? "bg-secondary/50"
+                      : undefined
+                  }
+                >
+                  <td className="px-4 py-2 text-sm font-medium">
+                    {user.displayName || "—"}
+                  </td>
+                  <td className="px-4 py-2 text-xs">{user.email}</td>
+                  <td className="px-4 py-2 text-xs">
+                    {user.role}
+                    {user.platformRole !== "USER" ? (
+                      <span className="ml-1 text-muted-foreground">
+                        {user.platformRole}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-2 font-mono text-xs">
+                    {user.studentCode ?? "—"}
+                  </td>
+                  <td className="px-4 py-2 text-xs text-muted-foreground">
+                    {user.schools.length > 0 ? user.schools.join(", ") : "—"}
+                  </td>
+                  <td className="px-4 py-2 text-right text-xs tabular-nums">
+                    {user.ownedCourses}
+                  </td>
+                  <td className="px-4 py-2 text-right text-xs tabular-nums">
+                    {user.enrollments}
+                  </td>
+                  <td className="px-4 py-2">
+                    <MergeChoice
+                      user={user}
+                      primaryId={primaryId}
+                      duplicateId={duplicateId}
+                      pending={pending}
+                      onKeep={() => onKeep(user.id)}
+                      onMerge={() => onMerge(user.id)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/**
+ * The two choices a row offers: keep this account, or fold it into the other
+ * one. Both the candidate groups and the full table use them, so the wording
+ * and the state live in one place.
+ */
+function MergeChoice({
+  user,
+  primaryId,
+  duplicateId,
+  pending,
+  onKeep,
+  onMerge,
+}: {
+  user: PlatformUserRow;
+  primaryId: string | null;
+  duplicateId: string | null;
+  pending: boolean;
+  onKeep: () => void;
+  onMerge: () => void;
+}) {
+  const name = user.displayName || user.email;
+
+  return (
+    <div className="flex shrink-0 gap-2">
+      <Button
+        size="sm"
+        variant={primaryId === user.id ? "default" : "outline"}
+        onClick={onKeep}
+        disabled={pending}
+        aria-label={`Keep ${name}`}
+      >
+        {primaryId === user.id ? "Kept" : "Keep"}
+      </Button>
+      <Button
+        size="sm"
+        variant={duplicateId === user.id ? "destructive" : "outline"}
+        onClick={onMerge}
+        disabled={pending}
+        aria-label={`Merge ${name} into the kept account`}
+      >
+        {duplicateId === user.id ? "Will be merged" : "Merge"}
+      </Button>
     </div>
   );
 }
@@ -395,9 +481,7 @@ function AccountSummary({ user }: { user: PlatformUserRow }) {
 function MoveStat({ label, value }: { label: string; value: number }) {
   return (
     <div className="px-3 py-2">
-      <dt className="text-xs uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
-      </dt>
+      <dt className="micro-label">{label}</dt>
       <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
     </div>
   );

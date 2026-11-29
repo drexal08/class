@@ -86,7 +86,7 @@ export function PlatformConsole({
         <div className="mx-auto max-w-7xl space-y-6">
           <div className="flex flex-col gap-2 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <p className="micro-label">
                 Platform console
               </p>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight">

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Activity, CheckCircle2, RefreshCw, XCircle } from "lucide-react";
 
-import { Panel, PanelBody, PanelHeader, PanelRowLine } from "@/components/platform/panel";
+import { Panel, PanelBody, PanelHeader, PanelRowLine } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import type { PlatformHealth } from "@/lib/data/platform-types";
 

@@ -87,14 +87,14 @@ export default async function SchoolDetailPage({
       <div className="space-y-6">
         <section>
           <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-            <h2 className="text-lg font-semibold tracking-tight">Staff ({school.members.length})</h2>
+            <h2 className="micro-label">Staff ({school.members.length})</h2>
             <p className="text-sm text-muted-foreground">Pending requests require approval. Active teachers can be promoted to admin.</p>
           </div>
           <SchoolTeacherManager schoolId={school.id} members={school.members} />
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold tracking-tight mb-4">Cohorts ({school.cohorts.length})</h2>
+          <h2 className="micro-label mb-4">Cohorts ({school.cohorts.length})</h2>
           <div className="divide-y divide-border">
             {school.cohorts.map((cohort: { id: string; label: string; grade: string; academicYear: number; combination: { name: string }; _count: { members: number; courses: number }; joinCodes: Array<{ code: string }> }) => (
               <div key={cohort.id} className="py-4 flex flex-wrap items-center justify-between gap-3">
@@ -119,7 +119,7 @@ export default async function SchoolDetailPage({
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold tracking-tight mb-4">Courses ({school._count.courses})</h2>
+          <h2 className="micro-label mb-4">Courses ({school._count.courses})</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {(await prisma.course.findMany({
               where: { schoolId: school.id },
@@ -149,7 +149,7 @@ export default async function SchoolDetailPage({
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold tracking-tight mb-4">Audit Events (Recent)</h2>
+          <h2 className="micro-label mb-4">Audit Events (Recent)</h2>
           <AuditEventList schoolId={school.id} />
         </section>
       </div>

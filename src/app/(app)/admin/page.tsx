@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { SignOutButton } from "@/components/shared/sign-out-button";
@@ -104,14 +105,14 @@ export default async function SchoolAdminPage({
       <p className="mt-1 text-sm text-muted-foreground">Select a school to administer</p>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {teacherSchools.map(({ school, role }) => (
-          <a
+          <Link
             key={school.id}
             href={`/admin?school=${school.id}`}
             className="block rounded-lg border border-border p-5 transition-colors hover:border-accent hover:bg-secondary/50"
           >
             <h3 className="font-semibold">{school.name}</h3>
             <p className="mt-1 text-sm text-muted-foreground">Your role: {role}</p>
-          </a>
+          </Link>
         ))}
       </div>
     </div>
@@ -134,7 +135,7 @@ function NoSchoolMembership({
 
   return (
     <div className="container-page py-8">
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <p className="micro-label">
         Signed in as {displayNameOf(user)} · {user.email}
       </p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">School console</h1>
@@ -173,7 +174,7 @@ function NotAnAdmin({
 }) {
   return (
     <div className="container-page py-8">
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <p className="micro-label">
         Signed in as {displayNameOf(user)} · {user.email}
       </p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">{schoolName}</h1>
@@ -183,12 +184,12 @@ function NotAnAdmin({
         you yet. Your classes are on the dashboard.
       </p>
       <div className="mt-6 flex flex-wrap gap-2">
-        <a
+        <Link
           href="/dashboard"
           className="text-sm underline-offset-4 hover:underline"
         >
           Go to your classes
-        </a>
+        </Link>
         <SignOutButton label="Sign in as someone else" variant="ghost" />
       </div>
     </div>

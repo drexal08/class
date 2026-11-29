@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { FormError } from "@/components/shared/form-error";
-import { Panel, PanelEmpty, PanelHeader, PanelRowLine } from "@/components/platform/panel";
+import { Panel, PanelEmpty, PanelHeader, PanelRowLine } from "@/components/ui/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

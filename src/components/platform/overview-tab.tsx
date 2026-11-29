@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 
-import { Panel, PanelHeader, PanelRowLine, PanelStats, PanelStat } from "@/components/platform/panel";
+import { Panel, PanelHeader, PanelRowLine, PanelStats, PanelStat } from "@/components/ui/panel";
 import { SystemHealth } from "@/components/platform/system-health";
 import { PLATFORM_TAB_ICONS, type PlatformTab } from "@/components/platform/console-tabs";
 import type { PlatformHealth } from "@/lib/data/platform-types";

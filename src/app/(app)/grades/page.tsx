@@ -91,7 +91,7 @@ export default async function StudentGradesPage({
           {courses.map((course) => (
             <section key={course.courseId}>
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+                <h2 className="micro-label flex items-center gap-2">
                   <span
                     className={cn(
                       "h-4 w-1 rounded-full",

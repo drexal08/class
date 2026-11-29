@@ -57,7 +57,7 @@ export default async function LegacyAdminPage({
 
       <div className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="text-lg font-semibold tracking-tight">Directory</h2>
+          <h2 className="micro-label">Directory</h2>
 
           <form className="relative">
             <Search
@@ -81,7 +81,7 @@ export default async function LegacyAdminPage({
       </div>
 
       <div className="mt-10">
-        <h2 className="text-lg font-semibold tracking-tight">Terms</h2>
+        <h2 className="micro-label">Terms</h2>
         <p className="mt-1 mb-4 max-w-prose text-sm text-muted-foreground">
           Grades and attendance are recorded against a term. Only one term is
           active at a time; it is the default when a gradebook or register is

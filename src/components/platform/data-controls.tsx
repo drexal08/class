@@ -10,7 +10,7 @@ import {
   PanelRows,
   PanelStats,
   PanelStat,
-} from "@/components/platform/panel";
+} from "@/components/ui/panel";
 import {
   deleteAllAccountsAction,
   deleteAllClassesAction,
@@ -49,175 +49,230 @@ export function DataControls({ counts }: { counts: PlatformCounts }) {
 
   return (
     <div className="space-y-6">
-      <Panel>
-        <PanelHeader
-          title="What is in the platform"
-          description="Counted fresh each time this panel is opened."
-        />
-        <PanelStats>
-          <PanelStat label="Accounts" value={counts.accounts} />
-          <PanelStat label="Students" value={counts.students} />
-          <PanelStat label="Teachers" value={counts.teachers} />
-          <PanelStat label="Classes" value={counts.classes} />
-          <PanelStat label="Cohorts" value={counts.cohorts} />
-          <PanelStat label="Schools" value={counts.schools} />
-        </PanelStats>
-        <p className="px-4 py-3 text-xs text-muted-foreground">
-          Every removal below is permanent and is written to the platform audit
-          log. Your own account and the other superuser accounts are never
-          removed.
-        </p>
-      </Panel>
+      <PlatformTotals counts={counts} />
+      <AccountRemovals counts={counts} />
+      <StructureRemovals
+        counts={counts}
+        schoolId={schoolId}
+        onSchoolChange={setSchoolId}
+        selectedSchoolName={selectedSchool?.name}
+      />
+      <ChosenTeachers
+        teachers={counts.teacherRows}
+        selected={selected}
+        onToggle={toggleTeacher}
+        chosenCount={chosenTeachers.length}
+      />
+    </div>
+  );
+}
 
-      <Panel>
-        <PanelHeader
-          title="Accounts"
-          description="People first: the accounts and everything hanging off them."
-        />
-        <PanelRows>
-          <PanelRow>
-            <DangerAction
-              action={deleteAllStudentsAction}
-              phrase={DELETION_PHRASES.students}
-              title="All student accounts"
-              description="Every student, with the cohorts, submissions, marks and attendance records attached to them."
-              count={counts.students}
-              impact="Sign-in accounts are closed as well, so these students cannot get back in."
-            />
-          </PanelRow>
-          <PanelRow>
-            <DangerAction
-              action={deleteAllTeachersAction}
-              phrase={DELETION_PHRASES.teachers}
-              title="All teacher accounts"
-              description="Every teacher in every school, with the classes they owned."
-              count={counts.teachers}
-              impact="A teacher owns their classes, so those classes and the work inside them go too. The attendance they marked stays, signed by the superuser."
-            />
-          </PanelRow>
-          <PanelRow>
-            <DangerAction
-              action={deleteAllAccountsAction}
-              phrase={DELETION_PHRASES.accounts}
-              title="Every account except the superusers"
-              description="All students and all teachers in one go."
-              count={counts.accounts - counts.teachers}
-              impact="The superuser accounts are kept: without one there is nobody left to restore anything."
-            />
-          </PanelRow>
-        </PanelRows>
-      </Panel>
+/** What the platform holds right now. */
+function PlatformTotals({ counts }: { counts: PlatformCounts }) {
+  return (
+    <Panel>
+      <PanelHeader
+        title="What is in the platform"
+        description="Counted fresh each time this panel is opened."
+      />
+      <PanelStats>
+        <PanelStat label="Accounts" value={counts.accounts} />
+        <PanelStat label="Students" value={counts.students} />
+        <PanelStat label="Teachers" value={counts.teachers} />
+        <PanelStat label="Classes" value={counts.classes} />
+        <PanelStat label="Cohorts" value={counts.cohorts} />
+        <PanelStat label="Schools" value={counts.schools} />
+      </PanelStats>
+      <p className="px-4 py-3 text-xs text-muted-foreground">
+        Every removal below is permanent and is written to the platform audit
+        log. Your own account and the other superuser accounts are never
+        removed.
+      </p>
+    </Panel>
+  );
+}
 
-      <Panel>
-        <PanelHeader
-          title="Classes and schools"
-          description="The structure itself, without touching the people in it."
-        />
-        <PanelRows>
-          <PanelRow>
-            <DangerAction
-              action={deleteAllClassesAction}
-              phrase={DELETION_PHRASES.classes}
-              title="All classes"
-              description="Every class in the platform, with the assignments, submissions, marks and attendance inside them."
-              count={counts.classes}
-            />
-          </PanelRow>
-          <PanelRow>
-            <DangerAction
-              action={deleteAllSchoolsAction}
-              phrase={DELETION_PHRASES.schools}
-              title="All schools"
-              description="Every school, with its teachers, cohorts, classes and students."
-              count={counts.schools}
-            />
-          </PanelRow>
-          <PanelRow>
-            <DangerAction
-              action={deleteSchoolAction}
-              phrase={DELETION_PHRASES.school}
-              title="One school"
-              description="A single school, with everything inside it."
-              count={selectedSchool ? 1 : 0}
-              fields={
-                <div className="max-w-sm">
-                  <label
-                    htmlFor="school-to-delete"
-                    className="text-xs text-muted-foreground"
-                  >
-                    School
-                  </label>
-                  <select
-                    id="school-to-delete"
-                    name="schoolId"
-                    value={schoolId}
-                    onChange={(event) => setSchoolId(event.target.value)}
-                    className="mt-1 block w-full border border-input bg-card px-2 py-1.5 text-sm"
-                  >
-                    {counts.schoolRows.map((school) => (
-                      <option key={school.id} value={school.id}>
-                        {school.name} — {school.students} students, {school.teachers}{" "}
-                        teachers
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              }
-            />
-          </PanelRow>
-        </PanelRows>
-      </Panel>
-
-      <Panel>
-        <PanelHeader
-          title="Chosen teachers"
-          description="Tick the accounts to remove, then confirm below."
-        />
+/** The people: students, teachers, and both together. */
+function AccountRemovals({ counts }: { counts: PlatformCounts }) {
+  return (
+    <Panel>
+      <PanelHeader
+        title="Accounts"
+        description="People first: the accounts and everything hanging off them."
+      />
+      <PanelRows>
         <PanelRow>
-          {counts.teacherRows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              There are no teacher accounts to choose from.
-            </p>
-          ) : null}
-
           <DangerAction
-            action={deleteSelectedTeachersAction}
-            phrase={DELETION_PHRASES.teachersSelected}
-            title="Delete the chosen teachers"
-            description="Only the accounts ticked above are removed."
-            count={chosenTeachers.length}
-            impact="Their classes go with them, and the attendance they marked stays, signed by the superuser."
+            action={deleteAllStudentsAction}
+            phrase={DELETION_PHRASES.students}
+            title="All student accounts"
+            description="Every student, with the cohorts, submissions, marks and attendance records attached to them."
+            count={counts.students}
+            impact="Sign-in accounts are closed as well, so these students cannot get back in."
+          />
+        </PanelRow>
+        <PanelRow>
+          <DangerAction
+            action={deleteAllTeachersAction}
+            phrase={DELETION_PHRASES.teachers}
+            title="All teacher accounts"
+            description="Every teacher in every school, with the classes they owned."
+            count={counts.teachers}
+            impact="A teacher owns their classes, so those classes and the work inside them go too. The attendance they marked stays, signed by the superuser."
+          />
+        </PanelRow>
+        <PanelRow>
+          <DangerAction
+            action={deleteAllAccountsAction}
+            phrase={DELETION_PHRASES.accounts}
+            title="Every account except the superusers"
+            description="All students and all teachers in one go."
+            count={counts.accounts - counts.teachers}
+            impact="The superuser accounts are kept: without one there is nobody left to restore anything."
+          />
+        </PanelRow>
+      </PanelRows>
+    </Panel>
+  );
+}
+
+/** The structure: classes and schools, with the people still in them. */
+function StructureRemovals({
+  counts,
+  schoolId,
+  onSchoolChange,
+  selectedSchoolName,
+}: {
+  counts: PlatformCounts;
+  schoolId: string;
+  onSchoolChange: (id: string) => void;
+  selectedSchoolName: string | undefined;
+}) {
+  return (
+    <Panel>
+      <PanelHeader
+        title="Classes and schools"
+        description="The structure itself, without touching the people in it."
+      />
+      <PanelRows>
+        <PanelRow>
+          <DangerAction
+            action={deleteAllClassesAction}
+            phrase={DELETION_PHRASES.classes}
+            title="All classes"
+            description="Every class in the platform, with the assignments, submissions, marks and attendance inside them."
+            count={counts.classes}
+          />
+        </PanelRow>
+        <PanelRow>
+          <DangerAction
+            action={deleteAllSchoolsAction}
+            phrase={DELETION_PHRASES.schools}
+            title="All schools"
+            description="Every school, with its teachers, cohorts, classes and students."
+            count={counts.schools}
+          />
+        </PanelRow>
+        <PanelRow>
+          <DangerAction
+            action={deleteSchoolAction}
+            phrase={DELETION_PHRASES.school}
+            title="One school"
+            description="A single school, with everything inside it."
+            count={selectedSchoolName ? 1 : 0}
             fields={
-              counts.teacherRows.length === 0 ? null : (
-                <ul className="max-h-72 divide-y divide-border overflow-y-auto border border-border">
-                  {counts.teacherRows.map((teacher) => (
-                    <li key={teacher.id}>
-                      <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-secondary/50">
-                        <input
-                          type="checkbox"
-                          name="userId"
-                          value={teacher.id}
-                          checked={selected.includes(teacher.id)}
-                          onChange={() => toggleTeacher(teacher.id)}
-                          className="size-4 accent-slate-800"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">
-                            {teacher.name}
-                          </span>
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {teacher.email} · {teacher.classes} classes ·{" "}
-                            {teacher.schools} schools
-                          </span>
-                        </span>
-                      </label>
-                    </li>
+              <div className="max-w-sm">
+                <label
+                  htmlFor="school-to-delete"
+                  className="text-xs text-muted-foreground"
+                >
+                  School
+                </label>
+                <select
+                  id="school-to-delete"
+                  name="schoolId"
+                  value={schoolId}
+                  onChange={(event) => onSchoolChange(event.target.value)}
+                  className="mt-1 block w-full border border-input bg-card px-2 py-1.5 text-sm"
+                >
+                  {counts.schoolRows.map((school) => (
+                    <option key={school.id} value={school.id}>
+                      {school.name} — {school.students} students, {school.teachers}{" "}
+                      teachers
+                    </option>
                   ))}
-                </ul>
-              )
+                </select>
+              </div>
             }
           />
-        </PanelRow>      </Panel>
-    </div>
+        </PanelRow>
+      </PanelRows>
+    </Panel>
+  );
+}
+
+/** A chosen handful of teachers rather than all of them. */
+function ChosenTeachers({
+  teachers,
+  selected,
+  onToggle,
+  chosenCount,
+}: {
+  teachers: PlatformCounts["teacherRows"];
+  selected: string[];
+  onToggle: (id: string) => void;
+  chosenCount: number;
+}) {
+  return (
+    <Panel>
+      <PanelHeader
+        title="Chosen teachers"
+        description="Tick the accounts to remove, then confirm below."
+      />
+      <PanelRow>
+        {teachers.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            There are no teacher accounts to choose from.
+          </p>
+        ) : null}
+
+        <DangerAction
+          action={deleteSelectedTeachersAction}
+          phrase={DELETION_PHRASES.teachersSelected}
+          title="Delete the chosen teachers"
+          description="Only the accounts ticked above are removed."
+          count={chosenCount}
+          impact="Their classes go with them, and the attendance they marked stays, signed by the superuser."
+          fields={
+            teachers.length === 0 ? null : (
+              <ul className="max-h-72 divide-y divide-border overflow-y-auto border border-border">
+                {teachers.map((teacher) => (
+                  <li key={teacher.id}>
+                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-secondary/50">
+                      <input
+                        type="checkbox"
+                        name="userId"
+                        value={teacher.id}
+                        checked={selected.includes(teacher.id)}
+                        onChange={() => onToggle(teacher.id)}
+                        className="size-4 accent-slate-800"
+                        aria-label={`Select ${teacher.name} for deletion`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        {teacher.name}
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {teacher.email} · {teacher.classes} classes ·{" "}
+                          {teacher.schools} schools
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )
+          }
+        />
+      </PanelRow>
+    </Panel>
   );
 }

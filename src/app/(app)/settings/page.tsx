@@ -52,7 +52,7 @@ export default async function SettingsPage() {
         </Card>
 
         <Card className="p-6">
-          <h2 className="text-lg font-semibold tracking-tight">
+          <h2 className="micro-label">
             Your name
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -65,7 +65,7 @@ export default async function SettingsPage() {
 
         {user.isAdmin && (
           <Card className="p-6">
-            <h2 className="text-lg font-semibold tracking-tight">
+            <h2 className="micro-label">
               This deployment
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">

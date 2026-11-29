@@ -1,6 +1,6 @@
 "use client";
 
-import { Panel, PanelHeader, PanelRowLine } from "@/components/platform/panel";
+import { Panel, PanelHeader, PanelRowLine } from "@/components/ui/panel";
 
 /**
  * The platform's configuration.

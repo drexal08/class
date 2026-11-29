@@ -53,7 +53,7 @@ export default async function CalendarPage() {
         <div className="mt-8 space-y-8">
           {[...groups.entries()].map(([day, dayItems]) => (
             <section key={day}>
-              <h2 className="flex items-baseline gap-2 text-lg font-semibold tracking-tight">
+              <h2 className="micro-label flex items-baseline gap-2">
                 {formatDayHeading(new Date(day))}
                 {isOverdue(day) && (
                   <span className="text-xs font-normal text-muted-foreground">
@@ -117,7 +117,7 @@ export default async function CalendarPage() {
 
       {week.length > 0 && (
         <section className="mt-12">
-          <h2 className="text-lg font-semibold tracking-tight">
+          <h2 className="section-title">
             Weekly timetable
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Server } from "lucide-react";
 
-import { Panel, PanelHeader } from "@/components/platform/panel";
+import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 
 /**

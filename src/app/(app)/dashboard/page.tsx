@@ -55,7 +55,7 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">
             {greeting()}, {displayNameOf(user ?? {}).split(" ")[0]}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             {courses.length === 0
               ? "You are not in any classes yet."
               : `${courses.length} active ${courses.length === 1 ? "class" : "classes"}`}
@@ -76,7 +76,7 @@ export default async function DashboardPage() {
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section>
-          <h2 className="text-lg font-semibold tracking-tight">Today</h2>
+          <h2 className="micro-label">Today</h2>
           <div className="mt-3">
             <TodayStrip slots={today} minutesNow={minutesNow} />
           </div>
@@ -86,19 +86,19 @@ export default async function DashboardPage() {
 
         {overview?.term && (
           <section>
-            <h2 className="text-lg font-semibold tracking-tight">
+            <h2 className="micro-label">
               {overview.term.name}
             </h2>
             <Card className="mt-3 p-5">
               <dl className="grid grid-cols-2 gap-4">
                 <div>
-                  <dt className="text-sm text-muted-foreground">Term average</dt>
+                  <dt className="text-xs text-muted-foreground">Term average</dt>
                   <dd className="mt-1 text-2xl font-semibold tabular-nums">
                     {overview.average === null ? "—" : `${overview.average}%`}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-muted-foreground">Attendance</dt>
+                  <dt className="text-xs text-muted-foreground">Attendance</dt>
                   <dd className="mt-1 text-2xl font-semibold tabular-nums">
                     {overview.attendanceRate === null
                       ? "—"
@@ -229,7 +229,7 @@ function SchoolPanel({
 }) {
   return (
     <section>
-      <h2 className="text-lg font-semibold tracking-tight">Your school</h2>
+      <h2 className="micro-label">Your school</h2>
       <Card className="mt-3 p-5">
         <div className="flex items-start gap-3">
           <span
@@ -243,8 +243,8 @@ function SchoolPanel({
             <School className="size-5" strokeWidth={1.75} aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="truncate font-medium">{title}</p>
-            <p className="text-sm text-muted-foreground">{description}</p>
+            <p className="truncate text-sm font-medium">{title}</p>
+            <p className="text-xs text-muted-foreground">{description}</p>
           </div>
         </div>
         {action}
@@ -262,7 +262,7 @@ function CourseSection({
 }) {
   return (
     <section>
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      <h2 className="micro-label">{title}</h2>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {courses.map((course) => (
           <li key={course.id}>

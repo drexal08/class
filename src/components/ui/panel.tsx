@@ -50,7 +50,7 @@ export function PanelHeader({
       )}
     >
       <div className="min-w-0">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <h2 className="micro-label">
           {title}
         </h2>
         {description ? (
@@ -134,7 +134,7 @@ export function PanelStat({
 }) {
   return (
     <div className="px-4 py-3">
-      <dt className="text-xs uppercase tracking-[0.08em] text-muted-foreground">
+      <dt className="micro-label">
         {label}
       </dt>
       <dd className="mt-1 text-2xl font-semibold tabular-nums">{value}</dd>
