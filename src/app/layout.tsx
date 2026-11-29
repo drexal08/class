@@ -10,8 +10,12 @@ import "./globals.css";
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
-  display: "optional",
-  preload: false,
+  // `optional` let the first paint fall back to the system face and then stay
+  // there, so the app could show two different typefaces depending on how
+  // quickly the font arrived. `swap` keeps the layout stable and always ends
+  // up in Inter.
+  display: "swap",
+  preload: true,
 });
 
 export const metadata: Metadata = {

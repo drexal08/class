@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 
 import { MarksTable } from "@/components/school/marks-table";
+import { TermEmptyState } from "@/components/school/term-empty-state";
 import { TermSelector } from "@/components/school/term-selector";
 import { Card } from "@/components/ui/card";
 import { listTerms, pickTerm, getStudentReportCard } from "@/lib/data/school";
@@ -24,11 +25,12 @@ export default async function StudentGradesPage({
 
   if (!term) {
     return (
-      <div className="container-feed py-8">
+      <div className="container-feed space-y-5 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">Grades</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          No term has been set up yet.
-        </p>
+        <TermEmptyState
+          title="No term has been set up yet"
+          description="Grades and attendance are recorded against a term, so your marks appear once your school opens one."
+        />
       </div>
     );
   }

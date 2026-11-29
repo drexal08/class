@@ -14,7 +14,7 @@ optional.
 
 | Module | Teacher route | Student route | Domain rules |
 | --- | --- | --- | --- |
-| Terms | `/admin` (Terms section) | – | `src/lib/school/validation.ts` |
+| Terms | `/admin?school=<id>&tab=terms` | – | `src/lib/school/validation.ts` |
 | Weighted grades | `/course/[id]/grades`, `/course/[id]/grades/settings` | `/grades` | `src/lib/school/grading.ts` |
 | Classwork marks | `/course/[id]/grades/classwork` | `/grades` | existing gradebook |
 | Attendance | `/course/[id]/attendance` | `/attendance` | `src/lib/school/attendance.ts` |
@@ -27,15 +27,27 @@ Server reads live in `src/lib/data/school.ts`; mutations are server actions in
 
 ## Terms
 
-`Term` is `(academicYear, name, startsOn, endsOn, isActive)`. An admin creates,
-edits and activates terms in the admin console. Activation is exclusive: setting
-one term active deactivates the others, so gradebook defaults are unambiguous.
+`Term` is `(academicYear, name, startsOn, endsOn, isActive)`. A school admin
+creates, edits and activates terms in the school console, on the **Terms** tab
+(`/admin?school=<id>&tab=terms`). Activation is exclusive: setting one term
+active deactivates the others, so gradebook defaults are unambiguous.
+
+Terms belong to a school, and only that school's admin may read or write them.
+`listTerms()` scopes by the caller's school membership, falling back to the
+schools of the classes they teach or are enrolled in for records that predate
+tenancy; a superuser sees every term. The legacy institution-wide console
+(`/legacy-admin`) lists a school's terms under a school picker.
 
 The active term drives:
 
 - the default term in the gradebook, attendance and report pickers;
 - the dashboard "current term" card;
 - the term a graded submission lands in (see the coursework bridge).
+
+Until a term exists, every gradebook, register and report page shows the
+`TermEmptyState`. For a school admin that state links straight to the Terms
+tab, so the setup is one click away rather than a page they have to know about;
+for everyone else it says to ask their school admin.
 
 Dates are date-only values stored at UTC midnight. They are never shifted into
 a viewer's local timezone, because doing so would move a Monday register onto

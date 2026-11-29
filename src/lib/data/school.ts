@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth/guards";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import {
   attendanceRate,
   bucketStatusesByDay,
@@ -66,9 +67,58 @@ const studentSelect = {
 // Terms
 // ---------------------------------------------------------------------------
 
+/**
+ * The schools whose terms a user may see.
+ *
+ * A school membership is the primary answer. People who predate school
+ * tenancy — a teacher who owns a class, a student enrolled in one — are
+ * resolved through the schools of those classes instead, so scoping never
+ * hides a term that applies to them.
+ */
+async function termSchoolIds(userId: string): Promise<string[]> {
+  const memberships: Array<{ schoolId: string }> =
+    await prisma.schoolMember.findMany({
+      where: { userId, status: "ACTIVE", school: { disabledAt: null } },
+      select: { schoolId: true },
+    });
+  if (memberships.length > 0) {
+    return [...new Set(memberships.map((membership) => membership.schoolId))];
+  }
+
+  const courses: Array<{ schoolId: string | null }> = await prisma.course.findMany({
+    where: {
+      schoolId: { not: null },
+      OR: [
+        { teacherId: userId },
+        { enrollments: { some: { userId, active: true } } },
+      ],
+    },
+    select: { schoolId: true },
+  });
+  return [
+    ...new Set(
+      courses
+        .map((course) => course.schoolId)
+        .filter((schoolId): schoolId is string => schoolId !== null),
+    ),
+  ];
+}
+
+/**
+ * Terms the caller is allowed to see.
+ *
+ * Terms are school-scoped: two schools may both run "Term 1" in the same year.
+ * Without this filter every school in the deployment would see every term and
+ * the "active" one would be whichever school was created first.
+ */
 export async function listTerms() {
-  await requireUser();
+  const user = await requireUser();
+  const where =
+    user.platformRole === "SUPERUSER"
+      ? {}
+      : await termWhereFor(user.id);
   return prisma.term.findMany({
+    where,
     orderBy: [{ startsOn: "desc" }, { name: "asc" }],
     select: {
       id: true,
@@ -79,6 +129,11 @@ export async function listTerms() {
       isActive: true,
     },
   });
+}
+
+async function termWhereFor(userId: string): Promise<Prisma.TermWhereInput> {
+  const schoolIds = await termSchoolIds(userId);
+  return schoolIds.length > 0 ? { schoolId: { in: schoolIds } } : { schoolId: null };
 }
 
 export type TermSummary = Awaited<ReturnType<typeof listTerms>>[number];

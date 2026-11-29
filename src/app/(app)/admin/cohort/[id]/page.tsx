@@ -5,7 +5,7 @@ import { CohortImport } from "@/components/cohort/cohort-import";
 import { CombinationManager } from "@/components/school/combination-manager";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { getCohortRoster } from "@/lib/data/school-admin";
+import { getCohortRoster } from "@/lib/data/school-roster";
 import { requireCohortManager } from "@/lib/sdms/access";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
 

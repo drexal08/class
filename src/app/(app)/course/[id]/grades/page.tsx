@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { GraduationCap, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 
 import { GradebookGrid } from "@/components/school/gradebook-grid";
 import { MarksTable } from "@/components/school/marks-table";
+import { TermEmptyState } from "@/components/school/term-empty-state";
 import { TermSelector } from "@/components/school/term-selector";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -46,7 +47,7 @@ export default async function GradesPage({
         />
 
         {marks.term === null ? (
-          <EmptyState />
+          <TermEmptyState schoolId={course.schoolId} />
         ) : (
           <MarksTable rows={marks.rows} result={marks.result} />
         )}
@@ -83,7 +84,7 @@ export default async function GradesPage({
       />
 
       {gradebook.term === null ? (
-        <EmptyState />
+        <TermEmptyState schoolId={course.schoolId} />
       ) : gradebook.categories.length === 0 ? (
         <Card className="p-6">
           <h3 className="text-base font-semibold tracking-tight">
@@ -123,22 +124,5 @@ export default async function GradesPage({
         {gradebook.items.length === 1 ? "" : "s"}
       </p>
     </div>
-  );
-}
-
-function EmptyState() {
-  return (
-    <Card className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-      <GraduationCap
-        className="size-8 text-muted-foreground"
-        strokeWidth={1.5}
-        aria-hidden
-      />
-      <p className="font-medium">No term configured</p>
-      <p className="max-w-sm text-sm text-muted-foreground">
-        An administrator needs to create a term before grades and attendance can
-        be recorded.
-      </p>
-    </Card>
   );
 }

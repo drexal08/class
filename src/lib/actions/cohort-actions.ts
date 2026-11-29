@@ -7,6 +7,7 @@ import { runAction } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { requireCohortManager, requireSchoolAdmin, requireSuperuser } from "@/lib/sdms/access";
 import { generateJoinCode, generateCourseCode } from "@/lib/sdms/codes";
+import { exchangeStudentCodes } from "@/lib/sdms/code-swap";
 import type { ActionState } from "@/lib/types";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -74,120 +75,6 @@ export async function updateMemberStatusAction(
           metadata: { previousStatus: member.status, newStatus },
         },
       });
-    });
-
-    revalidatePath(`/admin/cohort/${cohortId}`);
-  });
-}
-
-const disputeActionSchema = z.object({
-  cohortId: z.string().min(1),
-  disputeId: z.string().min(1),
-  action: z.enum(["UNASSIGN", "REASSIGN"]),
-  targetMemberId: z.string().optional(),
-});
-
-export async function resolveDisputeAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  return runAction(async () => {
-    const actor = await requireSchoolAdmin(
-      (await prisma.cohort.findUnique({
-        where: { id: formData.get("cohortId") as string },
-        select: { schoolId: true },
-      }))?.schoolId ?? "",
-    );
-    const parsed = disputeActionSchema.safeParse({
-      cohortId: formData.get("cohortId"),
-      disputeId: formData.get("disputeId"),
-      action: formData.get("action"),
-      targetMemberId: formData.get("targetMemberId") ?? undefined,
-    });
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid request" };
-
-    const { cohortId, disputeId, action, targetMemberId } = parsed.data;
-
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const dispute = await tx.claimDispute.findUnique({
-        where: { id: disputeId },
-        select: {
-          id: true,
-          memberId: true,
-          code: true,
-          resolvedAt: true,
-          member: { select: { cohortId: true, userId: true } },
-        },
-      });
-      if (!dispute || dispute.resolvedAt || dispute.member.cohortId !== cohortId) {
-        throw new Error("Dispute not found or already resolved");
-      }
-
-      if (action === "UNASSIGN") {
-        // Release the code from the current member, mark dispute resolved
-        await tx.claimDispute.update({
-          where: { id: disputeId },
-          data: { resolvedAt: new Date(), resolvedById: actor.user.id },
-        });
-        await tx.cohortMember.update({
-          where: { id: dispute.memberId },
-          data: { claimedAt: null, claimedIpHash: null, mustChangePassword: true },
-        });
-        await tx.auditEvent.create({
-          data: {
-            schoolId: actor.school.id,
-            actorId: actor.user.id,
-            action: "CLAIM_DISPUTE_UNASSIGNED",
-            targetType: "ClaimDispute",
-            targetId: disputeId,
-            metadata: { code: dispute.code },
-          },
-        });
-      } else if (action === "REASSIGN") {
-        if (!targetMemberId) throw new Error("Target member required for reassignment");
-        const targetMember = await tx.cohortMember.findUnique({
-          where: { id: targetMemberId },
-          select: { cohortId: true, userId: true, status: true },
-        });
-        if (!targetMember || targetMember.cohortId !== cohortId || targetMember.status !== "ACTIVE") {
-          throw new Error("Target member not found or not active in this cohort");
-        }
-
-        // Resolve old dispute and update old member
-        await tx.claimDispute.update({
-          where: { id: disputeId },
-          data: { resolvedAt: new Date(), resolvedById: actor.user.id },
-        });
-        await tx.cohortMember.update({
-          where: { id: dispute.memberId },
-          data: { claimedAt: null, claimedIpHash: null, mustChangePassword: true },
-        });
-
-        // Create new dispute for target member (or just assign the code)
-        await tx.claimDispute.create({
-          data: {
-            memberId: targetMemberId,
-            code: dispute.code,
-            note: `Reassigned by admin from dispute ${disputeId}`,
-            resolvedAt: null,
-          },
-        });
-        await tx.cohortMember.update({
-          where: { id: targetMemberId },
-          data: { claimedAt: new Date(), mustChangePassword: false },
-        });
-
-        await tx.auditEvent.create({
-          data: {
-            schoolId: actor.school.id,
-            actorId: actor.user.id,
-            action: "CLAIM_DISPUTE_REASSIGNED",
-            targetType: "ClaimDispute",
-            targetId: disputeId,
-            metadata: { code: dispute.code, fromMemberId: dispute.memberId, toMemberId: targetMemberId },
-          },
-        });
-      }
     });
 
     revalidatePath(`/admin/cohort/${cohortId}`);
@@ -606,12 +493,18 @@ export async function rotateSchoolCodeActionSimple(
 }
 
 /**
- * Wrapper for resolving claim disputes - can be called directly with simple params.
+ * Resolves a claim dispute from the school console.
+ *
+ * `REASSIGN` exchanges the disputed number with the number of the student the
+ * admin picks, so the number ends up with the student it really belongs to.
+ * `UNASSIGN` releases it from the roster entirely so it can be corrected on
+ * the next import.
  */
 export async function resolveDisputeActionSimple(
   cohortId: string,
   disputeId: string,
   action: "UNASSIGN" | "REASSIGN",
+  targetMemberId?: string,
 ): Promise<ActionState> {
   return runAction(async () => {
     const actor = await requireSchoolAdmin(
@@ -621,60 +514,82 @@ export async function resolveDisputeActionSimple(
       }))?.schoolId ?? "",
     );
 
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const dispute = await tx.claimDispute.findUnique({
+    const dispute = await prisma.claimDispute.findUnique({
+      where: { id: disputeId },
+      select: {
+        id: true,
+        memberId: true,
+        code: true,
+        resolvedAt: true,
+        member: { select: { cohortId: true, userId: true } },
+      },
+    });
+    if (!dispute || dispute.resolvedAt || dispute.member.cohortId !== cohortId) {
+      return { error: "That dispute is no longer waiting" };
+    }
+
+    if (action === "REASSIGN") {
+      if (!targetMemberId) return { error: "Choose the student the number belongs to" };
+      const target = await prisma.cohortMember.findUnique({
+        where: { id: targetMemberId },
+        select: { cohortId: true, userId: true, status: true },
+      });
+      if (!target || target.cohortId !== cohortId || target.status !== "ACTIVE") {
+        return { error: "That student is not active in this class" };
+      }
+      if (target.userId === dispute.member.userId) {
+        return { error: "That student already holds the number" };
+      }
+
+      const swapped = await exchangeStudentCodes({
+        cohortId,
+        sourceUserId: dispute.member.userId,
+        targetUserId: target.userId,
+        actorId: actor.user.id,
+        schoolId: actor.school.id,
+      });
+      if (!swapped.ok) return { error: swapped.error };
+
+      await prisma.claimDispute.update({
         where: { id: disputeId },
-        select: {
-          id: true,
-          memberId: true,
-          code: true,
-          resolvedAt: true,
-          member: { select: { cohortId: true, userId: true } },
+        data: { resolvedAt: new Date(), resolvedById: actor.user.id },
+      });
+
+      revalidatePath(`/admin?school=${actor.school.id}`);
+      revalidatePath("/admin");
+      return { success: true };
+    }
+
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.claimDispute.update({
+        where: { id: disputeId },
+        data: { resolvedAt: new Date(), resolvedById: actor.user.id },
+      });
+      // The number no longer belongs to this student: release it from the
+      // roster so the next import can put it back where it belongs.
+      await tx.cohortMember.update({
+        where: { id: dispute.memberId },
+        data: {
+          status: "LEFT",
+          claimedAt: null,
+          claimedIpHash: null,
+          mustChangePassword: true,
         },
       });
-      if (!dispute || dispute.resolvedAt || dispute.member.cohortId !== cohortId) {
-        throw new Error("Dispute not found or already resolved");
-      }
-
-      if (action === "UNASSIGN") {
-        await tx.claimDispute.update({
-          where: { id: disputeId },
-          data: { resolvedAt: new Date(), resolvedById: actor.user.id },
-        });
-        await tx.cohortMember.update({
-          where: { id: dispute.memberId },
-          data: { claimedAt: null, claimedIpHash: null, mustChangePassword: true },
-        });
-        await tx.auditEvent.create({
-          data: {
-            schoolId: actor.school.id,
-            actorId: actor.user.id,
-            action: "CLAIM_DISPUTE_RESOLVED",
-            targetType: "ClaimDispute",
-            targetId: disputeId,
-            metadata: { resolution: "UNASSIGN", code: dispute.code },
-          },
-        });
-      } else if (action === "REASSIGN") {
-        // For REASSIGN, we just mark as resolved - the admin will manually reassign
-        await tx.claimDispute.update({
-          where: { id: disputeId },
-          data: { resolvedAt: new Date(), resolvedById: actor.user.id },
-        });
-        await tx.auditEvent.create({
-          data: {
-            schoolId: actor.school.id,
-            actorId: actor.user.id,
-            action: "CLAIM_DISPUTE_RESOLVED",
-            targetType: "ClaimDispute",
-            targetId: disputeId,
-            metadata: { resolution: "REASSIGN", code: dispute.code },
-          },
-        });
-      }
+      await tx.auditEvent.create({
+        data: {
+          schoolId: actor.school.id,
+          actorId: actor.user.id,
+          action: "CLAIM_DISPUTE_RESOLVED",
+          targetType: "ClaimDispute",
+          targetId: disputeId,
+          metadata: { resolution: "UNASSIGN", code: dispute.code },
+        },
+      });
     });
 
-    revalidatePath(`/admin/cohort/${cohortId}`);
+    revalidatePath(`/admin?school=${actor.school.id}`);
+    revalidatePath("/admin");
   });
 }
 

@@ -1,10 +1,9 @@
 import "server-only";
 
-import { requireUser } from "@/lib/auth/guards";
+import { requireAdmin, requireUser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import type { PlatformSchoolView } from "@/components/school/platform-console";
 import {
-  requireCohortAccess,
   requireSchoolAdmin,
   requireSuperuser,
 } from "@/lib/sdms/access";
@@ -146,6 +145,192 @@ export async function getSchoolAdminOverview(schoolId: string) {
   });
 }
 
+/** Every school, for the platform-wide consoles. */
+export async function listSchoolsForPlatform(): Promise<
+  Array<{ id: string; name: string; slug: string; isLegacy: boolean }>
+> {
+  await requireAdmin();
+  return prisma.school.findMany({
+    orderBy: [{ isLegacy: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, slug: true, isLegacy: true },
+  });
+}
+
+/**
+ * What the school console panel should say to this teacher.
+ *
+ * A school admin gets their own tools; a teacher who has asked to join a
+ * school is told the request is waiting; a teacher with no school at all is
+ * pointed at the school code. Teachers who already belong to a school see
+ * nothing — they are just teachers.
+ */
+export type SchoolPanel =
+  | {
+      kind: "admin";
+      id: string;
+      name: string;
+      href: string;
+      teachers: number;
+      cohorts: number;
+      students: number;
+    }
+  | { kind: "pending"; name: string }
+  | { kind: "none" }
+  | { kind: "member"; name: string };
+
+export async function getSchoolPanel(): Promise<SchoolPanel> {
+  const user = await requireUser();
+  const membership = await prisma.schoolMember.findFirst({
+    where: { userId: user.id },
+    select: {
+      role: true,
+      status: true,
+      school: {
+        select: {
+          id: true,
+          name: true,
+          disabledAt: true,
+          _count: {
+            select: {
+              members: { where: { status: "ACTIVE" } },
+              cohorts: true,
+            },
+          },
+          cohorts: {
+            select: {
+              _count: {
+                select: {
+                  members: {
+                    where: { status: "ACTIVE", user: { role: "STUDENT" } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { requestedAt: "asc" },
+  });
+
+  if (!membership || membership.school.disabledAt) return { kind: "none" };
+
+  const school = membership.school;
+  if (membership.status === "PENDING") {
+    return { kind: "pending", name: school.name };
+  }
+  if (membership.role !== "ADMIN") {
+    return { kind: "member", name: school.name };
+  }
+  return {
+    kind: "admin",
+    id: school.id,
+    name: school.name,
+    href: `/admin?school=${school.id}`,
+    teachers: school._count.members,
+    cohorts: school._count.cohorts,
+    students: school.cohorts.reduce(
+      (total: number, cohort: { _count: { members: number } }) =>
+        total + cohort._count.members,
+      0,
+    ),
+  };
+}
+
+/**
+ * Open claim disputes across a school's cohorts.
+ *
+ * The dispute queue was a dead end: the tab said "select a cohort to view
+ * disputes" and offered nothing to select. An admin needs one list, across
+ * every cohort they administer, ordered with the newest first. Each dispute
+ * carries the cohort's other active members, because the student the number
+ * belongs to has to be picked from a list, not typed.
+ */
+export async function listSchoolDisputes(schoolId: string) {
+  await requireSchoolAdmin(schoolId);
+  return prisma.claimDispute.findMany({
+    where: {
+      resolvedAt: null,
+      member: { cohort: { schoolId } },
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      code: true,
+      note: true,
+      createdAt: true,
+      member: {
+        select: {
+          id: true,
+          cohortId: true,
+          cohort: {
+            select: {
+              label: true,
+              members: {
+                where: { status: "ACTIVE" },
+                select: {
+                  id: true,
+                  user: {
+                    select: {
+                      studentCode: true,
+                      displayName: true,
+                      nameAsImported: true,
+                    },
+                  },
+                },
+                orderBy: { user: { displayName: "asc" } },
+              },
+            },
+          },
+          user: {
+            select: {
+              studentCode: true,
+              displayName: true,
+              nameAsImported: true,
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+/** Terms for one school. Only that school's admin may read them. */
+export async function listSchoolTerms(schoolId: string) {
+  await requireSchoolAdmin(schoolId);
+  return prisma.term.findMany({
+    where: { schoolId },
+    orderBy: [{ startsOn: "desc" }, { name: "asc" }],
+    select: {
+      id: true,
+      academicYear: true,
+      name: true,
+      startsOn: true,
+      endsOn: true,
+      isActive: true,
+    },
+  });
+}
+
+/** The school the caller may administer, if any. */
+export async function findAdminSchool(
+  schoolId?: string | null,
+): Promise<{ id: string; name: string } | null> {
+  const user = await requireUser();
+  const membership = await prisma.schoolMember.findFirst({
+    where: {
+      userId: user.id,
+      role: "ADMIN",
+      status: "ACTIVE",
+      school: { disabledAt: null },
+      ...(schoolId ? { schoolId } : {}),
+    },
+    select: { school: { select: { id: true, name: true } } },
+    orderBy: { requestedAt: "asc" },
+  });
+  return membership?.school ?? null;
+}
+
 /**
  * Where the console links in the main navigation should point.
  *
@@ -155,8 +340,13 @@ export async function getSchoolAdminOverview(schoolId: string) {
  */
 export async function getConsoleLinks(user: {
   id: string;
+  role?: string;
   platformRole?: string;
-}): Promise<{ schoolHref: string | null; platformHref: string | null }> {
+}): Promise<{
+  schoolHref: string | null;
+  platformHref: string | null;
+  joinSchoolHref: string | null;
+}> {
   const membership = await prisma.schoolMember.findFirst({
     where: {
       userId: user.id,
@@ -171,72 +361,28 @@ export async function getConsoleLinks(user: {
   return {
     schoolHref: membership ? `/admin?school=${membership.schoolId}` : null,
     platformHref: user.platformRole === "SUPERUSER" ? "/platform" : null,
+    joinSchoolHref: await joinSchoolHrefFor(user),
   };
 }
 
-export async function getCohortRoster(cohortId: string) {
-  await requireCohortAccess(cohortId);
-  return prisma.cohort.findUnique({
-    where: { id: cohortId },
-    select: {
-      id: true,
-      schoolId: true,
-      label: true,
-      grade: true,
-      academicYear: true,
-      combination: { select: { name: true, stream: true } },
-      school: { select: { name: true } },
-      joinCodes: { where: { kind: "COHORT" }, select: { code: true }, take: 1 },
-      members: {
-        orderBy: { user: { displayName: "asc" } },
-        select: {
-          id: true,
-          status: true,
-          claimedAt: true,
-          lastSignInAt: true,
-          user: {
-            select: { studentCode: true, displayName: true, gender: true },
-          },
-          disputes: { where: { resolvedAt: null }, select: { id: true }, take: 1 },
-        },
-      },
-      courses: {
-        select: { id: true, name: true, subject: true, kind: true },
-        orderBy: { name: "asc" },
-      },
-    },
+/**
+ * The "join your school" link, for teachers who are not on a staff team yet.
+ *
+ * Teachers join a school with the school's own code; students join a cohort
+ * instead. A teacher who already has a membership — approved or still pending
+ * — is never asked to join again.
+ */
+async function joinSchoolHrefFor(user: {
+  id: string;
+  role?: string;
+  platformRole?: string;
+}): Promise<string | null> {
+  if (user.role !== "TEACHER") return null;
+  if (user.platformRole === "SUPERUSER") return null;
+  const membership = await prisma.schoolMember.findFirst({
+    where: { userId: user.id },
+    select: { id: true },
   });
+  return membership ? null : "/join-school";
 }
 
-function csvCell(value: unknown): string {
-  return `"${String(value ?? "").replace(/"/g, '""')}"`;
-}
-
-export async function exportClaimStatusCsv(cohortId: string): Promise<string> {
-  const cohort = await prisma.cohort.findUnique({
-    where: { id: cohortId },
-    select: { schoolId: true },
-  });
-  if (!cohort) throw new Error("Cohort not found");
-  await requireSchoolAdmin(cohort.schoolId);
-  const roster = await getCohortRoster(cohortId);
-  const rows = roster?.members ?? [];
-  const lines = ["code,name,gender,claimed_at,last_sign_in,claim_status,membership_status"];
-  for (const member of rows) {
-    const claimState = member.disputes.length > 0
-      ? "DISPUTED"
-      : member.claimedAt
-        ? "CLAIMED"
-        : "UNCLAIMED";
-    lines.push([
-      csvCell(member.user.studentCode),
-      csvCell(member.user.displayName),
-      csvCell(member.user.gender),
-      csvCell(member.claimedAt?.toISOString()),
-      csvCell(member.lastSignInAt?.toISOString()),
-      csvCell(claimState),
-      csvCell(member.status),
-    ].join(","));
-  }
-  return `${lines.join("\r\n")}\r\n`;
-}

@@ -138,11 +138,21 @@ Implemented behavior:
 - Server Actions using `requireUser()` inherit the claim check; this is not merely a layout redirect.
 - Landing decisions account for `/platform`, `/welcome` and `/dashboard`.
 
-### Immediate integration gap
+### Integration gaps closed since the first pass
 
-`/welcome` and `/platform` routes are **not created yet**, although landing/layout logic can point to them. Create them before exercising imported-student or superuser flows.
-
-Dispute locking is not implemented: an unresolved dispute does not yet block repeated sign-in/dispute attempts.
+- `/welcome` now exists as a **server page outside the `(app)` group**
+  (`src/app/welcome/page.tsx` + `src/components/auth/welcome-claim.tsx`). It has
+  to live outside that group: the group layout redirects an unclaimed student
+  to `/welcome`, so a page inside it would redirect to itself for ever.
+- `/platform`, `/join-school`, the school-scoped `/admin` and `/legacy-admin`
+  routes exist and are linked from the account menu.
+- Dispute locking is implemented. `POST /api/auth/claim` refuses a second open
+  dispute for the same member, and `POST /api/auth/student-code` refuses a
+  number with an unresolved dispute.
+- `prisma.$transaction([...])` is not supported through the lazy client proxy:
+  the model calls there are plain promises, so they would run outside the
+  transaction. The proxy now rejects the array form outright and every call
+  site uses the callback form.
 
 `destroySession()` does not yet revoke sessions for every linked UID.
 
@@ -181,25 +191,46 @@ These rules need direct cross-school integration tests, not just type checking.
 
 ---
 
-## 6. Implemented — school UI components, but pages are not wired
+## 6. Implemented — school console
 
 Created:
 
 - `src/components/school/platform-console.tsx`
 - `src/components/school/join-school-form.tsx`
 - `src/components/school/school-teacher-manager.tsx`
+- `src/components/school/school-admin-layout.tsx` — the school console, with
+  URL-driven tabs (`/admin?school=<id>&tab=<tab>`): teachers, cohorts,
+  disputes, imports, join codes, terms, promotion and settings.
 
-These compile and lint, but are not yet rendered by routes and have not been browser-tested.
-
-Still to create:
+Routes now exist and are browser-tested:
 
 - `(app)/platform/page.tsx`
 - `(app)/join-school/page.tsx`
-- New school-scoped `(app)/admin/page.tsx`
-- `(app)/legacy-admin/page.tsx` for the existing global directory, terms and CLA Bridge tools
-- Cohort detail/import/roster/disputes/duplicates pages
+- `(app)/admin/page.tsx` — the school-scoped console
+- `(app)/legacy-admin/page.tsx` — the old institution-wide page, moved intact
+- `(app)/admin/cohort/[cohortId]/page.tsx` — cohort detail, roster and import
 
-The existing `(app)/admin/page.tsx` is still the old institution-wide page. Do not delete its functionality; move it to `/legacy-admin` while `/admin` becomes the school console.
+### Dispute resolution
+
+A student who signs in with a number and disputes the name on the roster is
+signed out, and the school admin resolves the dispute from the console's
+**Disputes** tab (`src/lib/data/school-admin.ts` → `listSchoolDisputes`).
+
+Two resolutions, both in `resolveDisputeActionSimple`:
+
+- **Release the number** — the row goes back to `LEFT` and unclaimed so the
+  roster can be corrected on the next import.
+- **Move the number** — the disputed number is exchanged with the number of
+  the student the admin picks (`src/lib/sdms/code-swap.ts`). The names stay
+  with the people; the numbers swap places. A number is bound to a sign-in
+  account (`<code>@<domain>`), so the two Firebase accounts exchange their
+  addresses as well, and both students are asked to confirm their identity
+  again.
+
+  This is the only honest fix for a roster whose names are shifted by a row:
+  the number a student was given belongs to the name above it. Marking a
+  different member as "claimed" instead would leave the roster wrong and let
+  the student in without ever confirming who they are.
 
 ---
 

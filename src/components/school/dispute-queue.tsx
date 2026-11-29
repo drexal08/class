@@ -7,94 +7,35 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, AlertCircle, UserCheck, UserX, Gavel } from "lucide-react";
 import {
-  resolveDisputeActionSimple,
-} from "@/lib/actions/cohort-actions";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Loader2, AlertCircle, UserCheck, UserX } from "lucide-react";
+import { resolveDisputeActionSimple } from "@/lib/actions/cohort-actions";
 import type { ActionState } from "@/lib/types";
+
+interface DisputeMember {
+  studentCode: string | null;
+  displayName: string | null;
+  nameAsImported: string | null;
+}
 
 interface Dispute {
   id: string;
   code: string;
   note: string | null;
   createdAt: string;
-  member: {
-    id: string;
-    user: {
-      studentCode: string | null;
-      displayName: string | null;
-      nameAsImported: string | null;
-    };
-  };
-}
-
-interface DisputeQueueProps {
   cohortId: string;
-  disputes: Dispute[];
+  cohortLabel: string;
+  member: { id: string; user: DisputeMember };  /** The other active students in the same cohort, for a reassignment. */
+  candidates: Array<DisputeMember & { id: string }>;
 }
 
-function DisputeList({ 
-  cohortId, 
-  disputes, 
-  pending, 
-  run 
-}: { 
-  cohortId: string; 
-  disputes: Dispute[]; 
-  pending: boolean; 
-  run: (action: Promise<ActionState>, success: string) => void;
-}) {
-  return (
-    <div className="space-y-4">
-      {disputes.map((dispute) => (
-        <div key={dispute.id} className="rounded-lg border border-border p-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <p className="font-medium">
-                {dispute.member.user.displayName ?? dispute.member.user.nameAsImported ?? "Unknown"}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Code: <code className="font-mono">{dispute.code}</code>
-              </p>
-              {dispute.note && (
-                <p className="text-sm mt-1 text-muted-foreground">
-                  Note: {dispute.note}
-                </p>
-              )}
-              <p className="text-xs text-muted-foreground mt-1">
-                Filed: {new Date(dispute.createdAt).toLocaleString()}
-              </p>
-            </div>
-            <div className="flex gap-2 shrink-0">
-              <Button
-                variant="destructive"
-                disabled={pending}
-                onClick={() => run(
-                  resolveDisputeActionSimple(cohortId, dispute.id, "UNASSIGN"),
-                  "Code unassigned, student must re-claim"
-                )}
-              >
-                <UserX className="mr-2 h-4 w-4" /> Unassign
-              </Button>
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => run(
-                  resolveDisputeActionSimple(cohortId, dispute.id, "REASSIGN"),
-                  "Code reassigned to another student"
-                )}
-              >
-                <UserCheck className="mr-2 h-4 w-4" /> Reassign
-              </Button>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function DisputeQueue({ cohortId, disputes }: DisputeQueueProps) {
+export function DisputeQueue({ disputes }: { disputes: Dispute[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -120,7 +61,9 @@ export function DisputeQueue({ cohortId, disputes }: DisputeQueueProps) {
           <CardDescription>No open disputes</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-center text-muted-foreground py-8">No open disputes for this cohort</p>
+          <p className="text-center text-muted-foreground py-8">
+            No student has disputed a name on the roster.
+          </p>
         </CardContent>
       </Card>
     );
@@ -134,17 +77,119 @@ export function DisputeQueue({ cohortId, disputes }: DisputeQueueProps) {
           Dispute queue ({disputes.length})
         </CardTitle>
         <CardDescription>
-          Students who disputed their claimed identity. Resolve by unassigning or reassigning.
+          Students who disputed their claimed identity. Move the number to the
+          student it really belongs to, or release it so the roster can be
+          corrected.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <DisputeList 
-          cohortId={cohortId} 
-          disputes={disputes} 
-          pending={pending} 
-          run={run}
-        />
+        <div className="space-y-4">
+          {disputes.map((dispute) => (
+            <DisputeRow
+              key={dispute.id}
+              dispute={dispute}
+              pending={pending}
+              run={run}
+            />
+          ))}
+        </div>
       </CardContent>
     </Card>
+  );
+}
+
+function DisputeRow({
+  dispute,
+  pending,
+  run,
+}: {
+  dispute: Dispute;
+  pending: boolean;
+  run: (action: Promise<ActionState>, success: string) => void;
+}) {
+  const [target, setTarget] = useState("");
+  const name =
+    dispute.member.user.displayName ??
+    dispute.member.user.nameAsImported ??
+    "Unknown";
+
+  return (
+    <div className="rounded-lg border border-border p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <p className="font-medium">{name}</p>
+          <p className="text-sm text-muted-foreground">
+            Number: <code className="font-mono">{dispute.code}</code> ·{" "}
+            {dispute.cohortLabel}
+          </p>
+          {dispute.note && (
+            <p className="text-sm mt-1 text-muted-foreground">Note: {dispute.note}</p>
+          )}
+          <p className="text-xs text-muted-foreground mt-1">
+            Filed: {new Date(dispute.createdAt).toLocaleString()}
+          </p>
+        </div>
+        <Badge variant="warning">Disputed</Badge>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-end gap-2">
+        <div className="min-w-48 space-y-1">
+          <Select value={target} onValueChange={setTarget} disabled={pending}>
+            <SelectTrigger aria-label="Student the number belongs to">
+              <SelectValue placeholder="The number belongs to…" />
+            </SelectTrigger>
+            <SelectContent>
+              {dispute.candidates.map((candidate) => (
+                <SelectItem key={candidate.id} value={candidate.id}>
+                  {candidate.displayName ?? candidate.nameAsImported ?? "Unknown"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Button
+          variant="outline"
+          disabled={pending || !target}
+          onClick={() =>
+            run(
+              resolveDisputeActionSimple(
+                dispute.cohortId,
+                dispute.id,
+                "REASSIGN",
+                target,
+              ),
+              "The numbers were exchanged",
+            )
+          }
+        >
+          {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserCheck className="mr-2 h-4 w-4" />}
+          Move number
+        </Button>
+
+        <Button
+          variant="destructive"
+          disabled={pending}
+          onClick={() =>
+            run(
+              resolveDisputeActionSimple(
+                dispute.cohortId,
+                dispute.id,
+                "UNASSIGN",
+              ),
+              "Number released, the roster can be corrected",
+            )
+          }
+        >
+          <UserX className="mr-2 h-4 w-4" /> Release number
+        </Button>
+      </div>
+
+      <p className="mt-3 text-xs text-muted-foreground">
+        Moving the number exchanges it with the number of the student you pick:
+        the names stay with the people, the numbers swap places. Both students
+        are asked to confirm their identity again.
+      </p>
+    </div>
   );
 }

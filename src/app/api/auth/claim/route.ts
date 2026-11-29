@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { clientIp, hashIp } from "@/lib/auth/request-hash";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 const claimSchema = z.object({
   memberId: z.string().min(1),
@@ -30,6 +32,7 @@ export async function POST(request: Request) {
   }
 
   const { memberId, action, note } = parsed.data;
+  const ipHash = hashIp(clientIp(request));
 
   const member = await prisma.cohortMember.findUnique({
     where: { id: memberId },
@@ -43,12 +46,12 @@ export async function POST(request: Request) {
   }
 
   if (action === "confirm") {
-    await prisma.$transaction([
-      prisma.cohortMember.update({
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.cohortMember.update({
         where: { id: memberId },
-        data: { claimedAt: new Date(), claimedIpHash: "pending-hash" },
-      }),
-      prisma.auditEvent.create({
+        data: { claimedAt: new Date(), claimedIpHash: ipHash },
+      });
+      await tx.auditEvent.create({
         data: {
           schoolId: member.cohort.schoolId,
           actorId: user.id,
@@ -56,8 +59,8 @@ export async function POST(request: Request) {
           targetType: "CohortMember",
           targetId: memberId,
         },
-      }),
-    ]);
+      });
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -74,16 +77,16 @@ export async function POST(request: Request) {
       );
     }
 
-    await prisma.$transaction([
-      prisma.claimDispute.create({
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.claimDispute.create({
         data: {
           memberId,
           code: user.studentCode ?? "unknown",
           note: note ?? null,
-          ipHash: "pending-hash",
+          ipHash,
         },
-      }),
-      prisma.auditEvent.create({
+      });
+      await tx.auditEvent.create({
         data: {
           schoolId: member.cohort.schoolId,
           actorId: user.id,
@@ -92,8 +95,8 @@ export async function POST(request: Request) {
           targetId: memberId,
           metadata: { note: note ?? null },
         },
-      }),
-    ]);
+      });
+    });
     return NextResponse.json({ ok: true });
   }
 

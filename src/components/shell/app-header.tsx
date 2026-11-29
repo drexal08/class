@@ -18,7 +18,7 @@ import type { SessionUser } from "@/lib/types";
  * first paint of every page for a menu most people open rarely.
  */
 export async function AppHeader({ user }: { user: SessionUser }) {
-  const { schoolHref, platformHref } = await getConsoleLinks(user);
+  const { schoolHref, platformHref, joinSchoolHref } = await getConsoleLinks(user);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
@@ -42,7 +42,11 @@ export async function AppHeader({ user }: { user: SessionUser }) {
           <Suspense fallback={<NotificationBellFallback />}>
             <NotificationBell userId={user.id} />
           </Suspense>
-          <UserMenu user={user} />
+          <UserMenu
+            user={user}
+            schoolHref={schoolHref}
+            joinSchoolHref={joinSchoolHref}
+          />
         </div>
       </div>
     </header>

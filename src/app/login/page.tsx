@@ -30,7 +30,7 @@ export default function LoginPage() {
 
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border bg-card">
         <div className="container-page flex h-16 items-center">
           <Link
@@ -42,21 +42,31 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
       </header>
-      <main id="main" className="flex flex-1 items-center justify-center px-4 py-16">
-        {children}
+
+      <main id="main" className="flex flex-1 items-center justify-center px-4 py-12 sm:py-16">
+        <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-card sm:p-8">
+          {children}
+        </div>
       </main>
+
+      <footer className="border-t border-border bg-card">
+        <div className="container-page py-4 text-center text-xs text-muted-foreground">
+          {siteConfig.tagline}
+        </div>
+      </footer>
     </div>
   );
 }
 
 function FormSkeleton() {
   return (
-    <div className="w-full max-w-sm space-y-4">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-4 w-64" />
-      <Skeleton className="h-9 w-full" />
-      <Skeleton className="h-9 w-full" />
-      <Skeleton className="h-9 w-full" />
+    <div className="w-full max-w-md space-y-4">
+      <Skeleton className="h-4 w-32" />
+      <Skeleton className="h-9 w-64" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-11 w-full" />
     </div>
   );
 }

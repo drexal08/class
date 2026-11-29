@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { Search } from "lucide-react";
 
 import { LegacyBridgeStudents } from "@/components/admin/legacy-bridge-students";
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { getCurrentUser } from "@/lib/auth/session";
 import { listStagedBridgeStudents } from "@/lib/data/bridge";
 import { getInstitutionStats, listAllUsers } from "@/lib/data/courses";
-import { listTerms } from "@/lib/data/school";
+import { listSchoolTerms, listSchoolsForPlatform } from "@/lib/data/school-admin";
 
 export const metadata: Metadata = { title: "Legacy admin console" };
 export const dynamic = "force-dynamic";
@@ -18,19 +19,27 @@ export const dynamic = "force-dynamic";
 export default async function LegacyAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; school?: string }>;
 }) {
   const user = await getCurrentUser();
   // A non-admin gets a 404 rather than a "forbidden" that confirms the page.
   if (!user || !user.isAdmin) notFound();
 
-  const { q } = await searchParams;
-  const [stats, users, staged, terms] = await Promise.all([
+  const { q, school: schoolId } = await searchParams;
+  const [stats, users, staged, schools] = await Promise.all([
     getInstitutionStats(),
     listAllUsers(q),
     listStagedBridgeStudents(),
-    listTerms(),
+    listSchoolsForPlatform(),
   ]);
+
+  // Terms belong to a school, so one has to be chosen before they can be
+  // listed. The first school is the sensible default.
+  const selectedSchool =
+    schools.find((school) => school.id === schoolId) ?? schools[0] ?? null;
+  const terms = selectedSchool
+    ? await listSchoolTerms(selectedSchool.id)
+    : [];
 
   return (
     <div className="container-page py-8">
@@ -78,7 +87,32 @@ export default async function LegacyAdminPage({
           active at a time; it is the default when a gradebook or register is
           opened.
         </p>
-        <TermManager terms={terms} />
+
+        {schools.length > 1 && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            {schools.map((school) => (
+              <Link
+                key={school.id}
+                href={`/legacy-admin?school=${school.id}`}
+                className={
+                  school.id === selectedSchool?.id
+                    ? "rounded-md bg-secondary px-3 py-1.5 text-sm font-medium"
+                    : "rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-secondary/50"
+                }
+              >
+                {school.name}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {selectedSchool ? (
+          <TermManager terms={terms} schoolId={selectedSchool.id} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No school has been created yet.
+          </p>
+        )}
       </div>
 
       <div className="mt-10">

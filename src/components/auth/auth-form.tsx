@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, GraduationCap, Loader2, Mail, Lock, School, User } from "lucide-react";
+import { AlertCircle, GraduationCap, Loader2, School, User } from "lucide-react";
 
 import {
   devSignInAction,
@@ -13,6 +13,7 @@ import {
   signUpAction,
   type AuthOutcome,
 } from "@/components/auth/auth-client";
+import { GoogleMark } from "@/components/auth/google-mark";
 import { StudentCodeLogin } from "@/components/auth/student-code-login";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,22 +105,25 @@ export function AuthForm({
   // only place that knows whether the account is new.
   if (roleQuestion) {
     return (
-      <div className="w-full max-w-sm">
-        <h1 className="text-2xl font-semibold tracking-tight">
+      <div className="w-full max-w-md">
+        <p className="text-sm font-medium text-muted-foreground">
           One quick question
+        </p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+          What are you here for?
         </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
           {roleQuestion.displayName
             ? `Welcome, ${roleQuestion.displayName}. `
             : "Welcome. "}
-          Are you joining a class, or do you want to teach one?
+          We use this to point you at the right classes.
         </p>
 
         <div className="mt-6 space-y-3">
           <RoleChoice
             icon={GraduationCap}
             title="I'm a student"
-            description="Join with a class code your teacher gives you."
+            description="Sign in with the student number on your school list."
             disabled={pending}
             onClick={() => answerRole("STUDENT")}
           />
@@ -153,15 +157,20 @@ export function AuthForm({
   }
 
   return (
-    <div className="w-full max-w-sm">
-      <div className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {isSignUp ? "Create your account" : "Welcome back"}
-        </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+    <div className="w-full max-w-md">
+      <div className="mb-7">
+        <p className="text-sm font-medium text-muted-foreground">
+          {isSignUp ? "Create an account" : "Welcome back"}
+        </p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">
           {isSignUp
-            ? "Join a class as a student, or start teaching your own."
-            : "Sign in to reach your classes."}
+            ? "Join your school"
+            : "Sign in to your classes"}
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {isSignUp
+            ? "Teachers join with a school code. Students sign in with the student number their school gives them."
+            : "Students use their student number. Teachers can sign in with Google or email."}
         </p>
       </div>
 
@@ -181,6 +190,15 @@ export function AuthForm({
         </div>
       )}
 
+      {/* A student who told us the name on the list is not theirs was signed
+          out on purpose. Say so plainly rather than letting them try again. */}
+      {params.get("disputed") === "1" && (
+        <div className="mb-5 rounded-md border border-info/20 bg-info-muted px-3 py-2.5 text-sm text-info">
+          <span className="font-medium">Your school has been told.</span> Ask
+          your teacher to fix the list before you sign in again.
+        </div>
+      )}
+
       {error && (
         <Alert role="alert">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -188,27 +206,41 @@ export function AuthForm({
         </Alert>
       )}
 
-      <Tabs defaultValue="google" className="space-y-4">
+      {/* Signing up means making an account, so the email form leads. Signing
+          in leads with the door most people came through. */}
+      <Tabs
+        defaultValue={isSignUp ? "email" : firebaseEnabled ? "google" : "student"}
+        className="space-y-5"
+      >
         <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="google" disabled={!firebaseEnabled}>
-            <GoogleMark className="mr-2 h-4 w-4" /> Google
+            <GoogleMark className="mr-2 size-4" /> Google
           </TabsTrigger>
-          <TabsTrigger value="student-code">Student Code</TabsTrigger>
-          <TabsTrigger value="email">Email</TabsTrigger>
+          <TabsTrigger value="student">
+            <GraduationCap className="mr-2 size-4" aria-hidden /> Student
+          </TabsTrigger>
+          <TabsTrigger value="email">
+            <User className="mr-2 size-4" aria-hidden /> Email
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="google" className="space-y-4">
           {firebaseEnabled ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={pending}
-              onClick={() => run(() => googleAction(role || undefined))}
-            >
-              <GoogleMark />
-              Continue with Google
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 w-full"
+                disabled={pending}
+                onClick={() => run(() => googleAction(role || undefined))}
+              >
+                <GoogleMark className="size-4" />
+                Continue with Google
+              </Button>
+              <p className="text-center text-xs text-muted-foreground">
+                Teachers and students with a school Google account can use this.
+              </p>
+            </>
           ) : (
             <p className="text-center text-sm text-muted-foreground">
               Google sign-in is not configured. Add Firebase keys to enable it.
@@ -216,7 +248,7 @@ export function AuthForm({
           )}
         </TabsContent>
 
-        <TabsContent value="student-code" className="space-y-4">
+        <TabsContent value="student" className="space-y-4">
           <StudentCodeLogin next={params.get("next") ?? undefined} />
         </TabsContent>
 
@@ -287,19 +319,20 @@ export function AuthForm({
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Teachers can create classes. Students join with a class code.
+                  Students sign in with their school student number. Teachers get
+                  a school code to join their staff team.
                 </p>
               </div>
             )}
 
             <Button
               type="submit"
-              className="w-full"
+              className="h-11 w-full"
               disabled={
                 unavailable || pending || (isSignUp && role !== "TEACHER" && role !== "STUDENT")
               }
             >
-              {pending && <Loader2 className="animate-spin" />}
+              {pending && <Loader2 className="animate-spin" aria-hidden />}
               {pending
                 ? "Please wait…"
                 : isSignUp
@@ -310,7 +343,7 @@ export function AuthForm({
         </TabsContent>
       </Tabs>
 
-      <p className="mt-6 text-center text-sm text-muted-foreground">
+      <p className="mt-7 text-center text-sm text-muted-foreground">
         {isSignUp ? "Already have an account?" : "New here?"}{" "}
         <Link
           href={isSignUp ? "/login" : "/register"}
@@ -371,28 +404,5 @@ function Alert({
     >
       {children}
     </div>
-  );
-}
-
-function GoogleMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={cn("size-4", className)} aria-hidden>
-      <path
-        fill="#4285F4"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 23c2.97 0 5.46-.98 7.28-2.65l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05L2.18 9.7a11 11 0 0 0 0 9.9l3.66-2.84Z"
-      />
-      <path
-        fill="#EA4334"
-        d="M12 4.75c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.46 14.97.5 12 .5c-4.38 0-8.18 2.31-9.82 5.65l3.66 2.84c.87-2.6 3.3-4.64 6.16-4.64Z"
-      />
-    </svg>
   );
 }

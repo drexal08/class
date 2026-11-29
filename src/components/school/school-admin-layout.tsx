@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Users, GraduationCap, AlertTriangle, Upload, RotateCcw, Settings, Building2, UserPlus, MoreHorizontal, ArrowRight, Copy, Calendar } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Users, GraduationCap, AlertTriangle, Upload, RotateCcw, Settings, ArrowRight, Copy, Calendar, CalendarRange } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CohortImport } from "@/components/cohort/cohort-import";
+import { TermManager } from "@/components/admin/term-manager";
+import { DisputeQueue } from "@/components/school/dispute-queue";
 import { ImportHistory } from "@/components/school/import-history";
 import {
   Select,
@@ -31,7 +33,15 @@ import {
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
 import { useActionState, useState, useTransition } from "react";
 
-type AdminTab = "teachers" | "cohorts" | "disputes" | "imports" | "codes" | "settings" | "promotion";
+type AdminTab =
+  | "teachers"
+  | "cohorts"
+  | "disputes"
+  | "imports"
+  | "codes"
+  | "terms"
+  | "settings"
+  | "promotion";
 
 const TABS: { value: AdminTab; label: string; icon: React.ReactNode; description: string }[] = [
   { value: "teachers", label: "Teachers", icon: <Users className="h-4 w-4" />, description: "Manage teacher memberships and approvals" },
@@ -39,6 +49,7 @@ const TABS: { value: AdminTab; label: string; icon: React.ReactNode; description
   { value: "disputes", label: "Disputes", icon: <AlertTriangle className="h-4 w-4" />, description: "Handle claim disputes" },
   { value: "imports", label: "Imports", icon: <Upload className="h-4 w-4" />, description: "Upload workbooks and review past imports" },
   { value: "codes", label: "Join Codes", icon: <RotateCcw className="h-4 w-4" />, description: "Manage school and cohort join codes" },
+  { value: "terms", label: "Terms", icon: <CalendarRange className="h-4 w-4" />, description: "Set up the reporting periods grades and attendance run in" },
   { value: "promotion", label: "Promotion", icon: <ArrowRight className="h-4 w-4" />, description: "Promote cohorts to next academic year" },
   { value: "settings", label: "Settings", icon: <Settings className="h-4 w-4" />, description: "School configuration" },
 ];
@@ -76,6 +87,44 @@ interface SchoolAdminLayoutProps {
   cohorts: Cohort[];
   members: Member[];
   importReadiness: ImportReadiness;
+  terms: TermRecord[];
+  disputes: DisputeRecord[];
+}
+
+interface TermRecord {
+  id: string;
+  academicYear: string;
+  name: string;
+  startsOn: Date;
+  endsOn: Date;
+  isActive: boolean;
+}
+
+interface DisputeRecord {
+  id: string;
+  code: string;
+  note: string | null;
+  createdAt: Date;
+  member: {
+    id: string;
+    cohortId: string;
+    cohort: {
+      label: string;
+      members: Array<{
+        id: string;
+        user: {
+          studentCode: string | null;
+          displayName: string | null;
+          nameAsImported: string | null;
+        };
+      }>;
+    };
+    user: {
+      studentCode: string | null;
+      displayName: string | null;
+      nameAsImported: string | null;
+    };
+  };
 }
 
 export function SchoolAdminLayout({
@@ -83,16 +132,29 @@ export function SchoolAdminLayout({
   cohorts,
   members,
   importReadiness,
+  terms,
+  disputes,
 }: SchoolAdminLayoutProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>("teachers");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const activeTabConfig = TABS.find(t => t.value === activeTab)!;
+  // The tab lives in the URL so a teacher can be sent straight to one part of
+  // the console — "set up a term" is a link in an empty state, not a hint.
+  const requestedTab = searchParams.get("tab");
+  const activeTab: AdminTab = TABS.some((tab) => tab.value === requestedTab)
+    ? (requestedTab as AdminTab)
+    : "teachers";
+  const activeTabConfig = TABS.find((tab) => tab.value === activeTab)!;
 
-  // Check if we're in a cohort-specific view
-  const cohortId = searchParams.get("cohort");
+  function goToTab(tab: AdminTab) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("school", school.id);
+    params.set("tab", tab);
+    // The cohort filter belongs to the cohort tab only.
+    params.delete("cohort");
+    router.push(`/admin?${params.toString()}`);
+  }
 
   return (
     <div className="flex h-full min-h-screen">
@@ -135,13 +197,7 @@ export function SchoolAdminLayout({
                     "w-full justify-start gap-3 transition-colors",
                     sidebarCollapsed && "justify-center px-2"
                   )}
-                  onClick={() => {
-                    setActiveTab(tab.value);
-                    // Clear cohort filter when switching tabs
-                    const params = new URLSearchParams(searchParams.toString());
-                    params.delete("cohort");
-                    router.push(`/admin?${params.toString()}`);
-                  }}
+                  onClick={() => goToTab(tab.value)}
                   aria-current={activeTab === tab.value ? "page" : undefined}
                   title={sidebarCollapsed ? tab.label : undefined}
                 >
@@ -175,7 +231,7 @@ export function SchoolAdminLayout({
           <div className="space-y-6">
             {activeTab === "teachers" && <TeachersTab schoolId={school.id} members={members} requiresApproval={school.requiresApproval} />}
             {activeTab === "cohorts" && <CohortsTab cohorts={cohorts} />}
-            {activeTab === "disputes" && <DisputesTab cohorts={cohorts} />}
+            {activeTab === "disputes" && <DisputesTab disputes={disputes} />}
             {activeTab === "imports" && (
               <ImportsTab
                 schoolId={school.id}
@@ -183,8 +239,9 @@ export function SchoolAdminLayout({
                 importReadiness={importReadiness}
               />
             )}
-            {activeTab === "codes" && <CodesTab schoolId={school.id} schoolCode={school.joinCodes[0]?.code ?? null} cohorts={cohorts} />}
-            {activeTab === "promotion" && <PromotionTab schoolId={school.id} cohorts={cohorts} />}
+            {activeTab === "codes" && <CodesTab schoolCode={school.joinCodes[0]?.code ?? null} cohorts={cohorts} />}
+            {activeTab === "terms" && <TermsTab schoolId={school.id} terms={terms} />}
+            {activeTab === "promotion" && <PromotionTab cohorts={cohorts} />}
             {activeTab === "settings" && <SettingsTab school={school} />}
           </div>
         </div>
@@ -338,30 +395,35 @@ function CohortsTab({ cohorts }: { cohorts: Cohort[] }) {
   );
 }
 
-function DisputesTab({ cohorts }: { cohorts: Cohort[] }) {
-  const firstCohortId = cohorts[0]?.id;
-
+/**
+ * The claim disputes waiting on an admin.
+ *
+ * A student who signs in with a number that is not theirs files a dispute
+ * instead of taking the class. Until the admin releases the code, the student
+ * cannot sign in, so this queue is the whole reason their account works again.
+ */
+function DisputesTab({ disputes }: { disputes: DisputeRecord[] }) {
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> Claim Disputes</CardTitle>
-          <CardDescription>Review and resolve student claim disputes</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {firstCohortId ? (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center">
-              <AlertTriangle className="mx-auto h-12 w-12 text-muted-foreground" />
-              <p className="mt-4 text-muted-foreground">Dispute queue for cohort</p>
-              <p className="mt-2 text-sm text-muted-foreground">Select a cohort to view disputes</p>
-            </div>
-          ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              No cohorts available. Create a cohort first.
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <DisputeQueue
+        disputes={disputes.map((dispute) => ({
+          id: dispute.id,
+          code: dispute.code,
+          note: dispute.note,
+          createdAt: dispute.createdAt.toISOString(),
+          cohortId: dispute.member.cohortId,
+          cohortLabel: dispute.member.cohort.label,
+          member: { id: dispute.member.id, user: dispute.member.user },
+          candidates: dispute.member.cohort.members
+            .filter((candidate) => candidate.id !== dispute.member.id)
+            .map((candidate) => ({
+              id: candidate.id,
+              studentCode: candidate.user.studentCode,
+              displayName: candidate.user.displayName,
+              nameAsImported: candidate.user.nameAsImported,
+            })),
+        }))}
+      />
     </div>
   );
 }
@@ -457,7 +519,7 @@ function ImportsTab({
   );
 }
 
-function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolCode: string | null; cohorts: Cohort[] }) {
+function CodesTab({ schoolCode, cohorts }: { schoolCode: string | null; cohorts: Cohort[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -469,7 +531,8 @@ function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolC
     try {
       await navigator.clipboard.writeText(code);
       toast.success(`${label} code copied`);
-    } catch {
+    } catch (error) {
+      console.error("[school-console] could not copy the code", error);
       toast.error("Could not copy the code");
     }
   }
@@ -554,6 +617,28 @@ function CodesTab({ schoolId, schoolCode, cohorts }: { schoolId: string; schoolC
   );
 }
 
+function TermsTab({ schoolId, terms }: { schoolId: string; terms: TermRecord[] }) {
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CalendarRange className="h-5 w-5" /> Reporting terms
+          </CardTitle>
+          <CardDescription>
+            Grades, attendance and report cards are all recorded against a term.
+            Exactly one term is active at a time and it is the default whenever a
+            gradebook or register is opened.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <TermManager terms={terms} schoolId={schoolId} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function SettingsTab({ school }: { school: School }) {
   return (
     <div className="space-y-6">
@@ -613,7 +698,7 @@ function SettingsTab({ school }: { school: School }) {
   );
 }
 
-function PromotionTab({ schoolId, cohorts }: { schoolId: string; cohorts: Cohort[] }) {
+function PromotionTab({ cohorts }: { cohorts: Cohort[] }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     promoteCohortAction,
     EMPTY_ACTION_STATE,
@@ -639,8 +724,10 @@ function PromotionTab({ schoolId, cohorts }: { schoolId: string; cohorts: Cohort
           <div className="space-y-4">
             {sortedCohorts.map((cohort) => (
               <div key={cohort.id} className="rounded-lg border border-border overflow-hidden">
-                <div
-                  className="flex items-center justify-between p-4 bg-secondary/50 cursor-pointer hover:bg-secondary"
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between p-4 bg-secondary/50 text-left hover:bg-secondary"
+                  aria-expanded={expandedCohortId === cohort.id}
                   onClick={() => setExpandedCohortId(expandedCohortId === cohort.id ? null : cohort.id)}
                 >
                   <div className="flex items-center gap-3">
@@ -657,11 +744,9 @@ function PromotionTab({ schoolId, cohorts }: { schoolId: string; cohorts: Cohort
                     <Badge variant="outline">{cohort.academicYear}</Badge>
                     <span className="text-muted-foreground">→</span>
                     <Badge variant="default">{cohort.academicYear + 1}</Badge>
-                    <Button variant="ghost" size="icon" aria-label={expandedCohortId === cohort.id ? "Collapse" : "Expand"}>
-                      {expandedCohortId === cohort.id ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                    </Button>
+                    {expandedCohortId === cohort.id ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                   </div>
-                </div>
+                </button>
 
                 {expandedCohortId === cohort.id && (
                   <form action={formAction} className="p-4 space-y-4 border-t border-border">

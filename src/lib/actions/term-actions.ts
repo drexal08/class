@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireSchoolAdmin, runAction } from "@/lib/auth/guards";
+import type { Prisma } from "@/generated/prisma/client";
 import type { ActionState } from "@/lib/types";
 import { firstIssue } from "@/lib/validators";
 import { termSchema } from "@/lib/school/validation";
@@ -43,7 +44,7 @@ export async function createTermAction(
       return { error: `${name} already exists in ${academicYear} for this school` };
     }
 
-    await prisma.$transaction(async (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => {
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       if (isActive) {
         await tx.term.updateMany({
           where: { schoolId, isActive: true },
@@ -73,13 +74,13 @@ export async function activateTermAction(termId: string): Promise<ActionState> {
 
     await requireSchoolAdmin(term.schoolId ?? "");
 
-    await prisma.$transaction([
-      prisma.term.updateMany({
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.term.updateMany({
         where: { schoolId: term.schoolId, isActive: true },
         data: { isActive: false },
-      }),
-      prisma.term.update({ where: { id: termId }, data: { isActive: true } }),
-    ]);
+      });
+      await tx.term.update({ where: { id: termId }, data: { isActive: true } });
+    });
 
     revalidatePath(`/admin?school=${term.schoolId}`);
     revalidatePath("/grades");

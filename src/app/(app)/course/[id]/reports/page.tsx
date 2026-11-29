@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ReportCommentForm } from "@/components/school/report-comment-form";
+import { TermEmptyState } from "@/components/school/term-empty-state";
 import { TermSelector } from "@/components/school/term-selector";
 import { Card } from "@/components/ui/card";
 import { getCourseForUser } from "@/lib/data/courses";
@@ -51,9 +52,11 @@ export default async function CourseReportsPage({
       />
 
       {reports.term === null ? (
-        <p className="text-sm text-muted-foreground">
-          An administrator needs to create a term first.
-        </p>
+        <TermEmptyState
+          title="No term configured"
+          description="Class reports summarise one term, so a term has to exist before a report can be produced."
+          schoolId={course.schoolId}
+        />
       ) : reports.rows.length === 0 ? (
         <p className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
           Nobody is enrolled in this class yet.

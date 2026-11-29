@@ -159,6 +159,9 @@
     /* The typeface comes from the `font-sans` utility in the root layout:
        the font variable has to sit on an element that also carries the
        utility, or the family name resolves to nothing. */
+    /* Inter's own refinements: rounder quotes and commas, an unambiguous
+       one, and a single-storey a that reads well in long school copy. */
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   /* One visible focus style, applied consistently — a hard accessibility

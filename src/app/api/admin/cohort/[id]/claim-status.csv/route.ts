@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { exportClaimStatusCsv } from "@/lib/data/school-admin";
-import { requireSchoolAdmin } from "@/lib/sdms/access";
+import { exportClaimStatusCsv } from "@/lib/data/school-roster";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +11,7 @@ export async function GET(
 ) {
   const { id } = await params;
   const csv = await exportClaimStatusCsv(id);
-  
+
   if (!csv) {
     return NextResponse.json({ error: "Cohort not found" }, { status: 404 });
   }

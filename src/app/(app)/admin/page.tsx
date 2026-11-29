@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getSchoolAdminOverview, listTeacherSchools } from "@/lib/data/school-admin";
+import { getSchoolAdminOverview, listSchoolDisputes, listSchoolTerms, listTeacherSchools } from "@/lib/data/school-admin";
 import { SchoolAdminLayout } from "@/components/school/school-admin-layout";
 import { JoinSchoolPrompt } from "@/components/school/join-school-prompt";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
@@ -56,7 +56,11 @@ export default async function SchoolAdminPage({
     const overview = await getSchoolAdminOverview(schoolId);
     if (!overview) notFound();
 
-    const readiness = await currentImportReadiness();
+    const [readiness, terms, disputes] = await Promise.all([
+      currentImportReadiness(),
+      listSchoolTerms(schoolId),
+      listSchoolDisputes(schoolId),
+    ]);
 
     return (
       <SchoolAdminLayout
@@ -72,6 +76,8 @@ export default async function SchoolAdminPage({
         cohorts={overview.cohorts}
         members={overview.members}
         importReadiness={readiness}
+        terms={terms}
+        disputes={disputes}
       />
     );
   }

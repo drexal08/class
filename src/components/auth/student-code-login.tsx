@@ -6,11 +6,18 @@ import { toast } from "sonner";
 
 import { FormError } from "@/components/shared/form-error";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Mail, Lock } from "lucide-react";
+import { Hash, KeyRound, Loader2 } from "lucide-react";
 
+/**
+ * The student door.
+ *
+ * A student signs in with the number on their school list and the password
+ * their teacher hands out. There is no class code: the number is enough to
+ * find the student, and a class code would only stop them signing in on a
+ * different device.
+ */
 export function StudentCodeLogin({ next = "/dashboard" }: { next?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -58,55 +65,70 @@ export function StudentCodeLogin({ next = "/dashboard" }: { next?: string }) {
   }
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Mail className="h-5 w-5" /> Student sign-in
-        </CardTitle>
-        <CardDescription>
-          Enter your student code and cohort password.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <FormError message={error} />
-          <div className="space-y-2">
-            <Label htmlFor="student-code">Student code</Label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                id="student-code"
-                name="code"
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
-                placeholder="ABC12345"
-                autoCapitalize="characters"
-                autoComplete="off"
-                className="pl-10 font-mono uppercase"
-                disabled={pending}
-                required
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="student-password">Cohort password</Label>
-            <Input
-              id="student-password"
-              name="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter cohort password"
-              autoComplete="current-password"
-              disabled={pending}
-              required
-            />
-          </div>
-          <Button type="submit" className="w-full" disabled={pending}>
-            {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Sign in"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <FormError message={error} />
+
+      <div className="space-y-2">
+        <Label htmlFor="student-code">Student number</Label>
+        <div className="relative">
+          <Hash
+            className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            id="student-code"
+            name="code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
+            placeholder="AB00123456"
+            autoCapitalize="characters"
+            autoComplete="off"
+            className="pl-10 font-mono uppercase tracking-wide"
+            disabled={pending}
+            required
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          The student number on your school list. No class code needed.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="student-password">Password</Label>
+        <div className="relative">
+          <KeyRound
+            className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            id="student-password"
+            name="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Your class password"
+            autoComplete="current-password"
+            className="pl-10"
+            disabled={pending}
+            required
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Your teacher gives this out with the class list. Change it once you are
+          in.
+        </p>
+      </div>
+
+      <Button type="submit" className="w-full" disabled={pending}>
+        {pending ? (
+          <>
+            <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
+            Signing in…
+          </>
+        ) : (
+          "Sign in"
+        )}
+      </Button>
+    </form>
   );
 }

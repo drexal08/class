@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, Settings, Shield } from "lucide-react";
+import { LogOut, Settings, Shield, School } from "lucide-react";
 
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,15 @@ import type { SessionUser } from "@/lib/types";
 import { ROLE_LABELS } from "@/lib/types";
 import { displayNameOf } from "@/lib/utils";
 
-export function UserMenu({ user }: { user: SessionUser }) {
+export function UserMenu({
+  user,
+  schoolHref,
+  joinSchoolHref,
+}: {
+  user: SessionUser;
+  schoolHref?: string | null;
+  joinSchoolHref?: string | null;
+}) {
   async function signOut() {
     // Clear the Firebase client session first, then the server cookie, so the
     // SDK cannot silently re-authenticate on the next page load.
@@ -61,11 +69,34 @@ export function UserMenu({ user }: { user: SessionUser }) {
           </Link>
         </DropdownMenuItem>
 
+        {/* A school admin manages a whole school: teachers, cohorts, imports and
+            terms. Hiding it behind the navigation made the console look like it
+            did not exist. */}
+        {schoolHref && (
+          <DropdownMenuItem asChild>
+            <Link href={schoolHref}>
+              <School />
+              School console
+            </Link>
+          </DropdownMenuItem>
+        )}
+
         {user.isAdmin && (
           <DropdownMenuItem asChild>
             <Link href="/admin">
               <Shield />
               Admin console
+            </Link>
+          </DropdownMenuItem>
+        )}
+
+        {/* A teacher without a staff team joins a school with the school's
+            own code. */}
+        {joinSchoolHref && (
+          <DropdownMenuItem asChild>
+            <Link href={joinSchoolHref}>
+              <School />
+              Join a school
             </Link>
           </DropdownMenuItem>
         )}

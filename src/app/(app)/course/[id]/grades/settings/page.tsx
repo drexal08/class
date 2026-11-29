@@ -6,6 +6,7 @@ import {
   DeleteGradeItemButton,
   NewGradeItemForm,
 } from "@/components/school/grade-item-form";
+import { TermEmptyState } from "@/components/school/term-empty-state";
 import { TermSelector } from "@/components/school/term-selector";
 import { Card } from "@/components/ui/card";
 import { getCourseGradebook } from "@/lib/data/school";
@@ -31,11 +32,13 @@ export default async function GradebookSettingsPage({
 
   if (gradebook.term === null) {
     return (
-      <div className="container-feed py-6">
+      <div className="container-feed space-y-5 py-6">
         <h2 className="text-xl font-semibold tracking-tight">Gradebook settings</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          An administrator needs to create a term before categories can be set.
-        </p>
+        <TermEmptyState
+          title="No term configured"
+          description="Categories and columns belong to a term, so one has to exist before this class can be graded."
+          schoolId={course.schoolId}
+        />
       </div>
     );
   }

@@ -24,7 +24,13 @@ function dateValue(value: Date): string {
   return new Date(value).toISOString().slice(0, 10);
 }
 
-export function TermManager({ terms }: { terms: Term[] }) {
+export function TermManager({
+  terms,
+  schoolId,
+}: {
+  terms: Term[];
+  schoolId: string;
+}) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     createTermAction,
     EMPTY_ACTION_STATE,
@@ -70,6 +76,11 @@ export function TermManager({ terms }: { terms: Term[] }) {
 
       <form action={formAction} className="space-y-4">
         <FormError message={state.error} />
+
+        {/* Terms belong to a school. The action reads this field and refuses
+            anything the viewer cannot administer, so it is never a free-text
+            value the browser can tamper with. */}
+        <input type="hidden" name="schoolId" value={schoolId} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">

@@ -30,6 +30,28 @@ export function createLazyClientProxy<T extends object>(load: () => Promise<T>):
     };
   }
 
+  /**
+   * Array-form transactions are not supported by this proxy.
+   *
+   * Prisma's `prisma.$transaction([...])` needs PrismaPromise values, but
+   * every model call here returns a plain Promise — the query has already run
+   * by the time the array is assembled, so the writes would silently happen
+   * outside the transaction. The callback form hands the caller a real
+   * TransactionClient, so it is the only correct shape through this proxy.
+   */
+  function transaction(...args: unknown[]) {
+    const [body] = args;
+    if (Array.isArray(body)) {
+      return Promise.reject(
+        new TypeError(
+          "This Prisma client cannot run an array transaction: the queries would run outside it. " +
+            "Use prisma.$transaction(async (tx) => { ... }) instead.",
+        ),
+      );
+    }
+    return method(getClient, "$transaction")(...args);
+  }
+
   function getModelProxy(property: PropertyKey): object {
     const cached = modelProxies.get(property);
     if (cached) return cached;
@@ -51,6 +73,7 @@ export function createLazyClientProxy<T extends object>(load: () => Promise<T>):
       // Prevent `await proxy` and Node inspection from treating it as thenable.
       if (property === "then") return undefined;
       if (typeof property === "symbol") return undefined;
+      if (property === "$transaction") return transaction;
       if (property.startsWith("$")) return method(getClient, property);
       return getModelProxy(property);
     },

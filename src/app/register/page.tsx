@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function RegisterPage() {
   return (
     <AuthLayout>
-      <Suspense fallback={<Skeleton className="h-80 w-full max-w-sm" />}>
+      <Suspense fallback={<Skeleton className="h-80 w-full max-w-md" />}>
         <AuthForm
           mode="signup"
           firebaseEnabled={isFirebaseClientConfigured()}

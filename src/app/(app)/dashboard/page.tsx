@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Archive, GraduationCap } from "lucide-react";
+import { Archive, GraduationCap, School, ArrowRight } from "lucide-react";
 
 import { CourseCard } from "@/components/course/course-card";
 import { CreateCourseDialog } from "@/components/course/create-course-dialog";
@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth/session";
 import { listUserCourses } from "@/lib/data/courses";
+import { getSchoolPanel, type SchoolPanel } from "@/lib/data/school-admin";
 import {
   getStudentTermOverview,
   getTodaySchedule,
   schoolTimeZone,
 } from "@/lib/data/school";
 import { minutesSinceMidnight } from "@/lib/school/schedule";
-import { displayNameOf } from "@/lib/utils";
+import { cn, displayNameOf } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Classes" };
 
@@ -28,9 +29,10 @@ export default async function DashboardPage() {
   const user = await getCurrentUser();
   const courses = await listUserCourses();
 
-  const [today, overview] = await Promise.all([
+  const [today, overview, school] = await Promise.all([
     getTodaySchedule(),
     user?.role === "STUDENT" ? getStudentTermOverview() : Promise.resolve(null),
+    user?.role === "TEACHER" ? getSchoolPanel() : Promise.resolve(null),
   ]);
   const minutesNow = minutesSinceMidnight(new Date(), schoolTimeZone());
 
@@ -73,6 +75,8 @@ export default async function DashboardPage() {
             <TodayStrip slots={today} minutesNow={minutesNow} />
           </div>
         </section>
+
+        {school && <SchoolPanelCard panel={school} />}
 
         {overview?.term && (
           <section>
@@ -140,6 +144,106 @@ export default async function DashboardPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The school panel.
+ *
+ * A school admin gets their own tools here; a teacher who has asked to join a
+ * school is told the request is waiting; a teacher with no school at all is
+ * pointed at the school code. Teachers who already belong to a school see
+ * nothing — they are just teachers.
+ */
+function SchoolPanelCard({ panel }: { panel: SchoolPanel }) {
+  if (panel.kind === "member") return null;
+
+  if (panel.kind === "none") {
+    return (
+      <SchoolPanel
+        title="Join your school"
+        description="Teachers join a school with the school code from its admin. Once they approve you, your classes and cohorts show up here."
+        action={
+          <Button asChild size="sm">
+            <Link href="/join-school">
+              Enter school code
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (panel.kind === "pending") {
+    return (
+      <SchoolPanel
+        tone="warning"
+        title="Waiting for approval"
+        description={`Your request to join ${panel.name} has been sent. A school admin approves it from the Teachers tab.`}
+      />
+    );
+  }
+
+  return (
+    <SchoolPanel
+      title={panel.name}
+      description={`${panel.teachers} teachers • ${panel.cohorts} cohorts • ${panel.students} students`}
+      action={
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button asChild size="sm">
+            <Link href={panel.href}>
+              School console
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={`${panel.href}&tab=imports`}>Import roster</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={`${panel.href}&tab=terms`}>Terms</Link>
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+/** The frame every school panel shares. */
+function SchoolPanel({
+  title,
+  description,
+  action,
+  tone = "default",
+}: {
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+  tone?: "default" | "warning";
+}) {
+  return (
+    <section>
+      <h2 className="text-lg font-semibold tracking-tight">Your school</h2>
+      <Card className="mt-3 p-5">
+        <div className="flex items-start gap-3">
+          <span
+            className={cn(
+              "rounded-md p-2",
+              tone === "warning"
+                ? "bg-warning-muted text-warning"
+                : "bg-secondary text-muted-foreground",
+            )}
+          >
+            <School className="size-5" strokeWidth={1.75} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-medium">{title}</p>
+            <p className="text-sm text-muted-foreground">{description}</p>
+          </div>
+        </div>
+        {action}
+      </Card>
+    </section>
   );
 }
 

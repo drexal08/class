@@ -39,4 +39,23 @@ describe("lazy Prisma-compatible client proxy", () => {
     assert.deepEqual(transactional, { id: "three", owner: true });
     assert.equal(loads, 1);
   });
+
+  it("refuses an array transaction, because those queries would run outside it", async () => {
+    const client: FakeClient = {
+      user: {
+        async findUnique(input) {
+          return { id: input.id, owner: true };
+        },
+      },
+      async $transaction(callback) {
+        return callback(client);
+      },
+    };
+    const proxy = createLazyClientProxy<FakeClient>(() => Promise.resolve(client));
+
+    await assert.rejects(
+      () => proxy.$transaction([client.user.findUnique({ id: "one" })] as never),
+      /array transaction/,
+    );
+  });
 });
