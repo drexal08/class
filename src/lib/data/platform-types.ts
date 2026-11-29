@@ -69,6 +69,10 @@ export type PlatformUserRow = {
   createdAt: string;
   /** The sign-in identities attached to this account. */
   identities: string[];
+  /** The verified addresses on those identities. */
+  identityEmails: string[];
+  /** The address the person gave so the account can be recovered. */
+  contactEmail: string | null;
   /** The schools and cohorts this account belongs to. */
   schools: string[];
   cohorts: string[];

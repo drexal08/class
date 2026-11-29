@@ -6,8 +6,12 @@ import {
   signInWithGoogle,
   signUpWithEmail,
 } from "@/lib/firebase/client";
-
-type Role = "TEACHER" | "STUDENT";
+import {
+  readRole,
+  readSignIn,
+  readSignUp,
+  type Role,
+} from "@/lib/credentials";
 
 /**
  * The outcome of an authentication attempt.
@@ -108,15 +112,11 @@ async function retryWithRole(
 }
 
 export async function signInAction(formData: FormData): Promise<AuthOutcome> {
-  const email = String(formData.get("email") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
-
-  if (!email || !password) {
-    return { status: "error", error: "Enter your email and password" };
-  }
+  const credentials = readSignIn(formData);
+  if ("error" in credentials) return { status: "error", error: credentials.error };
 
   try {
-    const credential = await signInWithEmail(email, password);
+    const credential = await signInWithEmail(credentials.email, credentials.password);
     const idToken = await credential.user.getIdToken();
     const result = await exchange({ idToken });
 
@@ -135,26 +135,17 @@ export async function signInAction(formData: FormData): Promise<AuthOutcome> {
 }
 
 export async function signUpAction(formData: FormData): Promise<AuthOutcome> {
-  const displayName = String(formData.get("displayName") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
-  const role = String(formData.get("role") ?? "") as Role;
-
-  if (displayName.length < 2) {
-    return { status: "error", error: "Enter your full name" };
-  }
-  if (!email) return { status: "error", error: "Enter your email address" };
-  if (password.length < 8) {
-    return { status: "error", error: "Password must be at least 8 characters" };
-  }
-  if (role !== "TEACHER" && role !== "STUDENT") {
-    return { status: "error", error: "Choose whether you are a teacher or a student" };
-  }
+  const credentials = readSignUp(formData);
+  if ("error" in credentials) return { status: "error", error: credentials.error };
 
   try {
-    const credential = await signUpWithEmail(email, password, displayName);
+    const credential = await signUpWithEmail(
+      credentials.email,
+      credentials.password,
+      credentials.displayName,
+    );
     const idToken = await credential.user.getIdToken();
-    const result = await exchange({ idToken, intendedRole: role });
+    const result = await exchange({ idToken, intendedRole: credentials.role });
 
     if (result.status === "needs-role") {
       return {
@@ -204,15 +195,14 @@ export async function googleAction(role?: Role): Promise<AuthOutcome> {
 export async function devSignInAction(formData: FormData): Promise<AuthOutcome> {
   const devEmail = String(formData.get("email") ?? "").trim();
   const devName = String(formData.get("displayName") ?? "").trim();
-  const role = String(formData.get("role") ?? "") as Role;
-  const intendedRole = role === "TEACHER" || role === "STUDENT" ? role : undefined;
+  const role = readRole(formData);
 
   if (!devEmail) return { status: "error", error: "Enter an email address" };
 
   const body: Record<string, unknown> = {
     devEmail,
     devName: devName || undefined,
-    ...(intendedRole ? { intendedRole } : {}),
+    ...(role ? { intendedRole: role } : {}),
   };
 
   const result = await exchange(body);

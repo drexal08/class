@@ -16,9 +16,9 @@ import {
 import { AuthDoors } from "@/components/auth/auth-doors";
 import {
   RoleQuestionScreen,
-  type Role,
   type RoleQuestion,
 } from "@/components/auth/role-question";
+import type { Role } from "@/lib/credentials";
 
 type Mode = "signin" | "signup";
 

@@ -2,7 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 
-import type { Role } from "@/components/auth/role-question";
+import type { Role } from "@/lib/credentials";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

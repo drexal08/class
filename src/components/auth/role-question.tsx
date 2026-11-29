@@ -1,12 +1,11 @@
 "use client";
 
-import { GraduationCap, School } from "lucide-react";
+import { School, type LucideIcon } from "lucide-react";
 
 import { AuthError } from "@/components/auth/auth-alert";
 import type { AuthOutcome } from "@/components/auth/auth-client";
 import { Button } from "@/components/ui/button";
-
-export type Role = "TEACHER" | "STUDENT";
+import type { Role } from "@/lib/credentials";
 
 /** The server's "this is a new account, what is it?" answer. */
 export type RoleQuestion = Extract<AuthOutcome, { status: "needs-role" }>;
@@ -84,7 +83,7 @@ function RoleChoice({
   disabled,
   onClick,
 }: {
-  icon: typeof GraduationCap;
+  icon: LucideIcon;
   title: string;
   description: string;
   disabled: boolean;

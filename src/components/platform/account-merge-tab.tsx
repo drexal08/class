@@ -1,6 +1,13 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Merge } from "lucide-react";
 
@@ -10,51 +17,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { mergeAccountsAction } from "@/lib/actions/merge-account-action";
 import type { PlatformUserRow } from "@/lib/data/platform-types";
+import {
+  findDuplicateGroups,
+  type MergeCandidateGroup,
+} from "@/lib/sdms/merge-rules";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
-
-type DuplicateGroup = {
-  key: string;
-  reason: string;
-  value: string;
-  users: PlatformUserRow[];
-};
-
-/**
- * Accounts that may be the same person.
- *
- * The three signals are the ones that survive an import: a student code, a
- * display name, and the part of an email address before the @. Two accounts
- * with the same display name are not proof of anything — a school can easily
- * have two "Anonymous" students — so these are offered as candidates and the
- * superuser decides.
- */
-export function findDuplicateGroups(users: PlatformUserRow[]): DuplicateGroup[] {
-  const groups = new Map<string, DuplicateGroup>();
-
-  const add = (reason: string, value: string, user: PlatformUserRow) => {
-    const key = `${reason}:${value.toLowerCase()}`;
-    const existing = groups.get(key);
-    if (!existing) {
-      groups.set(key, { key, reason, value, users: [user] });
-      return;
-    }
-    if (!existing.users.some((member) => member.id === user.id)) {
-      existing.users.push(user);
-    }
-  };
-
-  for (const user of users) {
-    if (user.studentCode) add("Student code", user.studentCode, user);
-    const name = user.displayName?.trim();
-    if (name) add("Name", name, user);
-    const localPart = user.email.split("@")[0]?.trim();
-    if (localPart) add("Email name", localPart, user);
-  }
-
-  return Array.from(groups.values())
-    .filter((group) => group.users.length > 1)
-    .sort((left, right) => right.users.length - left.users.length);
-}
 
 export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
   const router = useRouter();
@@ -62,6 +29,9 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
   const [primaryId, setPrimaryId] = useState<string | null>(null);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState("");
+  const resultRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     async (previous, formData) => {
       const result = await mergeAccountsAction(previous, formData);
@@ -79,6 +49,12 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
     EMPTY_ACTION_STATE,
   );
 
+  // The answer belongs next to the button that asked the question, so it is
+  // brought into view rather than left at the top of a long page.
+  useEffect(() => {
+    if (state.error) resultRef.current?.scrollIntoView({ block: "center" });
+  }, [state.error]);
+
   const groups = useMemo(() => findDuplicateGroups(users), [users]);
 
   const visibleUsers = useMemo(() => {
@@ -94,6 +70,14 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
   const primary = users.find((user) => user.id === primaryId) ?? null;
   const duplicate = users.find((user) => user.id === duplicateId) ?? null;
 
+  // The table sits below the panel, so the panel is brought into view when
+  // the pair is complete rather than leaving the choice off the screen.
+  useEffect(() => {
+    if (primaryId && duplicateId) {
+      panelRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [primaryId, duplicateId]);
+
   function choosePrimary(id: string) {
     setPrimaryId(id);
     if (duplicateId === id) setDuplicateId(null);
@@ -106,13 +90,14 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
     setConfirmation("");
   }
 
+  function clearChoice() {
+    setPrimaryId(null);
+    setDuplicateId(null);
+    setConfirmation("");
+  }
+
   return (
     <div className="space-y-6">
-      {state.error ? (
-        <p className="border border-danger/30 bg-danger-muted px-4 py-3 text-sm text-danger">
-          {state.error}
-        </p>
-      ) : null}
       {state.message ? (
         <p className="border border-success/30 bg-success-muted px-4 py-3 text-sm text-success">
           {state.message}
@@ -128,20 +113,20 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
         onMerge={chooseDuplicate}
       />
 
-      {primary && duplicate ? (
-        <MergeConfirmation
-          primary={primary}
-          duplicate={duplicate}
-          confirmation={confirmation}
-          onConfirmationChange={setConfirmation}
-          action={formAction}
-          pending={pending}
-          onCancel={() => {
-            setPrimaryId(null);
-            setDuplicateId(null);
-            setConfirmation("");
-          }}
-        />
+      {primary || duplicate ? (
+        <div ref={panelRef}>
+          <MergeConfirmation
+            primary={primary}
+            duplicate={duplicate}
+            confirmation={confirmation}
+            onConfirmationChange={setConfirmation}
+            action={formAction}
+            pending={pending}
+            error={state.error}
+            resultRef={resultRef}
+            onCancel={clearChoice}
+          />
+        </div>
       ) : null}
 
       <AllAccounts
@@ -158,7 +143,7 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
   );
 }
 
-/** The groups of accounts that look like the same person. */
+/** The groups of accounts that may be the same person. */
 function DuplicateCandidates({
   groups,
   primaryId,
@@ -167,7 +152,7 @@ function DuplicateCandidates({
   onKeep,
   onMerge,
 }: {
-  groups: DuplicateGroup[];
+  groups: MergeCandidateGroup[];
   primaryId: string | null;
   duplicateId: string | null;
   pending: boolean;
@@ -180,12 +165,15 @@ function DuplicateCandidates({
         title="Possible duplicates"
         description={
           groups.length === 0
-            ? "No two accounts share a student code, a name or an email name."
-            : `${groups.length} group${groups.length === 1 ? "" : "s"} share a student code, a name or an email name. Choose which account to keep and which to fold into it.`
+            ? "No two accounts share a student number or a verified email address. Names are not used: a school can have two students with the same name."
+            : `${groups.length} group${groups.length === 1 ? "" : "s"} share a student number or a verified email address. Choose which account to keep and which to fold into it.`
         }
       />
       {groups.length === 0 ? (
-        <PanelEmpty>Nothing looks like a duplicate at the moment.</PanelEmpty>
+        <PanelEmpty>
+          Nothing looks like a duplicate at the moment. Any two accounts can
+          still be merged by hand in the table below.
+        </PanelEmpty>
       ) : (
         <div className="divide-y divide-border">
           {groups.map((group) => (
@@ -220,7 +208,12 @@ function DuplicateCandidates({
   );
 }
 
-/** The last step: what moves, and the word that commits it. */
+/**
+ * The last step: what moves, and the word that commits it.
+ *
+ * The panel appears as soon as one account is chosen, so a press always says
+ * something. It waits for the second choice before it offers the form.
+ */
 function MergeConfirmation({
   primary,
   duplicate,
@@ -228,86 +221,153 @@ function MergeConfirmation({
   onConfirmationChange,
   action,
   pending,
+  error,
+  resultRef,
   onCancel,
 }: {
-  primary: PlatformUserRow;
-  duplicate: PlatformUserRow;
+  primary: PlatformUserRow | null;
+  duplicate: PlatformUserRow | null;
   confirmation: string;
   onConfirmationChange: (value: string) => void;
   action: (formData: FormData) => void;
   pending: boolean;
+  error: string | undefined;
+  resultRef: RefObject<HTMLDivElement | null>;
   onCancel: () => void;
 }) {
+  const ready = Boolean(primary && duplicate);
+
   return (
-    <Panel className="border-destructive/40">
+    <Panel className={ready ? "border-destructive/40" : undefined}>
       <PanelHeader
         title={
           <span className="flex items-center gap-2 text-destructive">
             <Merge className="size-4" />
-            Confirm the merge
+            {ready ? "Confirm the merge" : "Choose the other account"}
           </span>
         }
-        description={`${duplicate.displayName || duplicate.email} is archived and everything attached to it moves to ${primary.displayName || primary.email}.`}
+        description={
+          ready
+            ? `${duplicate?.displayName || duplicate?.email} is archived and everything attached to it moves to ${primary?.displayName || primary?.email}.`
+            : "A merge needs two accounts: the one to keep, and the one to fold into it."
+        }
       />
       <div className="px-4 py-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="border border-border p-3">
-            <p className="micro-label">Kept</p>
-            <p className="mt-1 text-sm font-medium">
-              {primary.displayName || primary.email}
-            </p>
-            <p className="text-xs text-muted-foreground">{primary.email}</p>
-          </div>
-          <div className="border border-border p-3">
-            <p className="micro-label">Archived</p>
-            <p className="mt-1 text-sm font-medium">
-              {duplicate.displayName || duplicate.email}
-            </p>
-            <p className="text-xs text-muted-foreground">{duplicate.email}</p>
-          </div>
+          <AccountSlot
+            label="Kept"
+            user={primary}
+            empty="Press Keep on the account to keep"
+          />
+          <AccountSlot
+            label="Archived"
+            user={duplicate}
+            empty="Press Merge on the account to fold in"
+          />
         </div>
 
-        <dl className="mt-4 grid grid-cols-2 divide-x divide-y divide-border border border-border sm:grid-cols-4">
-          <MoveStat label="Classes" value={duplicate.ownedCourses} />
-          <MoveStat label="Enrolments" value={duplicate.enrollments} />
-          <MoveStat label="Submissions" value={duplicate.submissions} />
-          <MoveStat label="Attendance" value={duplicate.attendanceRecords} />
-          <MoveStat label="Grades" value={duplicate.gradeScores} />
-          <MoveStat label="Schools" value={duplicate.schools.length} />
-          <MoveStat label="Cohorts" value={duplicate.cohorts.length} />
-          <MoveStat label="Identities" value={duplicate.identities.length} />
-        </dl>
+        {ready && duplicate ? (
+          <>
+            <dl className="mt-4 grid grid-cols-2 divide-x divide-y divide-border border border-border sm:grid-cols-4">
+              <MoveStat label="Classes" value={duplicate.ownedCourses} />
+              <MoveStat label="Enrolments" value={duplicate.enrollments} />
+              <MoveStat label="Submissions" value={duplicate.submissions} />
+              <MoveStat label="Attendance" value={duplicate.attendanceRecords} />
+              <MoveStat label="Grades" value={duplicate.gradeScores} />
+              <MoveStat label="Schools" value={duplicate.schools.length} />
+              <MoveStat label="Cohorts" value={duplicate.cohorts.length} />
+              <MoveStat label="Identities" value={duplicate.identities.length} />
+            </dl>
 
-        <form action={action} className="mt-4 space-y-3">
-          <input type="hidden" name="primaryUserId" value={primary.id} />
-          <input type="hidden" name="duplicateUserId" value={duplicate.id} />
-          <div className="max-w-xs space-y-1.5">
-            <Label htmlFor="merge-confirmation">Type MERGE to confirm</Label>
-            <Input
-              id="merge-confirmation"
-              name="confirmation"
-              value={confirmation}
-              onChange={(event) => onConfirmationChange(event.target.value)}
-              placeholder="MERGE"
-              maxLength={5}
-              autoComplete="off"
-            />
+            <form action={action} className="mt-4 space-y-3">
+              <input type="hidden" name="primaryUserId" value={primary?.id} />
+              <input
+                type="hidden"
+                name="duplicateUserId"
+                value={duplicate?.id}
+              />
+              <div className="max-w-xs space-y-1.5">
+                <Label htmlFor="merge-confirmation">Type MERGE to confirm</Label>
+                <Input
+                  id="merge-confirmation"
+                  name="confirmation"
+                  value={confirmation}
+                  onChange={(event) => onConfirmationChange(event.target.value)}
+                  placeholder="MERGE"
+                  maxLength={5}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  disabled={pending || !isConfirmationTyped(confirmation)}
+                >
+                  {pending ? "Merging…" : "Merge the accounts"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onCancel}
+                  disabled={pending}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </>
+        ) : (
+          <p className="mt-4 border border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
+            {primary
+              ? "Now choose the account to fold into it — press Merge on that row."
+              : "Now choose the account to keep — press Keep on that row."}
+          </p>
+        )}
+
+        {error ? (
+          <div
+            ref={resultRef}
+            className="mt-4 border border-danger/30 bg-danger-muted px-4 py-3 text-sm text-danger"
+            role="alert"
+          >
+            {error}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={pending || confirmation !== "MERGE"}
-            >
-              {pending ? "Merging…" : "Merge the accounts"}
-            </Button>
-            <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+        ) : null}
       </div>
     </Panel>
+  );
+}
+
+/** One side of the merge: the account, or what is still missing. */
+function AccountSlot({
+  label,
+  user,
+  empty,
+}: {
+  label: string;
+  user: PlatformUserRow | null;
+  empty: string;
+}) {
+  return (
+    <div className="border border-border p-3">
+      <p className="micro-label">{label}</p>
+      {user ? (
+        <>
+          <p className="mt-1 text-sm font-medium">
+            {user.displayName || user.email}
+          </p>
+          <p className="text-xs text-muted-foreground">{user.email}</p>
+          {user.studentCode ? (
+            <p className="font-mono text-xs text-muted-foreground">
+              {user.studentCode}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">{empty}</p>
+      )}
+    </div>
   );
 }
 
@@ -437,11 +497,12 @@ function MergeChoice({
   onKeep: () => void;
   onMerge: () => void;
 }) {
-  const name = user.displayName || user.email;
+  const name = user.displayName ? `${user.displayName} (${user.email})` : user.email;
 
   return (
     <div className="flex shrink-0 gap-2">
       <Button
+        type="button"
         size="sm"
         variant={primaryId === user.id ? "default" : "outline"}
         onClick={onKeep}
@@ -451,6 +512,7 @@ function MergeChoice({
         {primaryId === user.id ? "Kept" : "Keep"}
       </Button>
       <Button
+        type="button"
         size="sm"
         variant={duplicateId === user.id ? "destructive" : "outline"}
         onClick={onMerge}
@@ -461,6 +523,11 @@ function MergeChoice({
       </Button>
     </div>
   );
+}
+
+/** The word that commits the merge, however it is typed. */
+function isConfirmationTyped(value: string): boolean {
+  return value.trim().toUpperCase() === "MERGE";
 }
 
 function AccountSummary({ user }: { user: PlatformUserRow }) {

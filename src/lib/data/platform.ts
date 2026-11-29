@@ -129,6 +129,7 @@ type UserListRow = {
   platformRole: string;
   studentCode: string | null;
   authKind: string;
+  contactEmail: string | null;
   createdAt: Date;
   identities: Array<{ provider: string; providerUid: string; email: string | null }>;
   schoolMemberships: Array<{ school: { name: string }; status: string }>;
@@ -191,6 +192,7 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
       platformRole: true,
       studentCode: true,
       authKind: true,
+      contactEmail: true,
       createdAt: true,
       identities: {
         select: { provider: true, providerUid: true, email: true },
@@ -226,6 +228,10 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
       (identity) =>
         identity.email ?? `${identity.provider}:${identity.providerUid}`,
     ),
+    identityEmails: user.identities
+      .map((identity) => identity.email)
+      .filter((email): email is string => Boolean(email)),
+    contactEmail: user.contactEmail,
     schools: user.schoolMemberships
       .filter((membership) => membership.status === "ACTIVE")
       .map((membership) => membership.school.name),

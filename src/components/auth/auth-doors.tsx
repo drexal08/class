@@ -4,7 +4,7 @@ import { GraduationCap, User } from "lucide-react";
 
 import { EmailCredentialsForm } from "@/components/auth/email-credentials-form";
 import { GoogleMark } from "@/components/auth/google-mark";
-import type { Role } from "@/components/auth/role-question";
+import type { Role } from "@/lib/credentials";
 import { StudentCodeLogin } from "@/components/auth/student-code-login";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";

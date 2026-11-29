@@ -232,6 +232,39 @@ Two resolutions, both in `resolveDisputeActionSimple`:
   different member as "claimed" instead would leave the roster wrong and let
   the student in without ever confirming who they are.
 
+### Account merge
+
+The platform console's **Account Merge** tab is the explicit merge queue.
+
+- `src/lib/sdms/merge-rules.ts` — the rules, pure and tested.
+- `src/lib/actions/merge-account-action.ts` — the merge itself.
+- `src/components/platform/account-merge-tab.tsx` — the console tab.
+
+**Who is offered as a duplicate.** Two accounts are candidates when they share
+a student number, or when they share a verified address: the address of an
+account that signed in with Google or with an email, an address on a sign-in
+identity, or the `contactEmail` a student gave for recovery. **Names are never
+used** — a school can easily have two students called "Anonymous", and pairing
+them would fold one person's marks into another's. An address claimed by three
+or more accounts is a shared contact rather than a person's address, so it is
+not treated as evidence.
+
+**Who may be merged.** Two accounts that are both on a roster, with different
+student numbers, are two different students, and the merge is refused. A row
+that has left the roster — an absentee, or a roster imported twice with a
+different number — may be folded in: nothing live is behind it, and the kept
+account keeps its own number.
+
+**What a merge does.** The duplicate is archived, never deleted: its email
+becomes `merged-<id>@archived.invalid` and its number is released. Everything
+attached to it moves to the kept account — classes, enrolments, submissions,
+attendance, grades, report comments, school and cohort membership, bridge data
+and sign-in identities. Where a unique constraint spans both accounts (a
+submission for the same assignment, a mark for the same gradebook column), the
+kept account's row wins and the duplicate's is discarded. The merge runs in one
+transaction with a sixty-second timeout, and the duplicate's Firebase sessions
+are revoked after it commits.
+
 ---
 
 ## 7. Prisma runtime correction
