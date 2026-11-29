@@ -27,6 +27,8 @@ export function UserMenu({
   schoolHref?: string | null;
   joinSchoolHref?: string | null;
 }) {
+  const isSuperuser = user.platformRole === "SUPERUSER";
+
   async function signOut() {
     // Clear the Firebase client session first, then the server cookie, so the
     // SDK cannot silently re-authenticate on the next page load.
@@ -55,8 +57,9 @@ export function UserMenu({
             {user.email}
           </span>
           <span className="mt-1 text-xs font-normal text-muted-foreground">
-            {ROLE_LABELS[user.role]}
-            {user.isAdmin ? " · Admin" : ""}
+            {isSuperuser
+              ? "Platform superuser"
+              : `${ROLE_LABELS[user.role]}${user.isAdmin ? " · Admin" : ""}`}
           </span>
         </DropdownMenuLabel>
 
@@ -81,11 +84,13 @@ export function UserMenu({
           </DropdownMenuItem>
         )}
 
-        {user.isAdmin && (
+        {/* The platform superuser runs the platform console and nothing else:
+            no classes, no cohorts, no student tools. */}
+        {isSuperuser && (
           <DropdownMenuItem asChild>
-            <Link href="/admin">
+            <Link href="/platform">
               <Shield />
-              Admin console
+              Platform console
             </Link>
           </DropdownMenuItem>
         )}

@@ -48,7 +48,9 @@ export function AuthForm({
 
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [role, setRole] = useState<Role | "">("");
+  // Signing up means becoming a teacher: a student account is made by the
+  // school's roster import, so there is nothing for a person to choose.
+  const [role, setRole] = useState<Role | "">(mode === "signup" ? "TEACHER" : "");
   const [roleQuestion, setRoleQuestion] = useState<RoleQuestion | null>(null);
   const isSignUp = mode === "signup";
 
@@ -103,6 +105,9 @@ export function AuthForm({
   // A new account has to be told what it is before it is created. The sign-up
   // form asks directly; a Google sign-in is asked by the server, which is the
   // only place that knows whether the account is new.
+  //
+  // Only teachers are asked. Student accounts are made by the school's roster
+  // import, so a person creating an account here is a teacher.
   if (roleQuestion) {
     return (
       <div className="w-full max-w-md">
@@ -121,13 +126,6 @@ export function AuthForm({
 
         <div className="mt-6 space-y-3">
           <RoleChoice
-            icon={GraduationCap}
-            title="I'm a student"
-            description="Sign in with the student number on your school list."
-            disabled={pending}
-            onClick={() => answerRole("STUDENT")}
-          />
-          <RoleChoice
             icon={School}
             title="I'm a teacher"
             description="Create classes, invite students and set classwork."
@@ -135,6 +133,11 @@ export function AuthForm({
             onClick={() => answerRole("TEACHER")}
           />
         </div>
+
+        <p className="mt-4 text-xs text-muted-foreground">
+          Students do not need an account: their school list makes one, and they
+          sign in with their student number.
+        </p>
 
         {error && (
           <Alert role="alert">
@@ -172,6 +175,12 @@ export function AuthForm({
             ? "Teachers join with a school code. Students sign in with the student number their school gives them."
             : "Students use their student number. Teachers can sign in with Google or email."}
         </p>
+        {isSignUp ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Students do not sign up here — their account is made by the
+            school&apos;s roster, and they sign in with their student number.
+          </p>
+        ) : null}
       </div>
 
       {unavailable && (
@@ -207,18 +216,26 @@ export function AuthForm({
       )}
 
       {/* Signing up means making an account, so the email form leads. Signing
-          in leads with the door most people came through. */}
+          in leads with the door most people came through.
+
+          Students never sign up: their account is made by the school's roster
+          import and they arrive through the student-number door. So the
+          student tab exists on sign-in only. */}
       <Tabs
         defaultValue={isSignUp ? "email" : firebaseEnabled ? "google" : "student"}
         className="space-y-5"
       >
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList
+          className={cn("grid w-full", isSignUp ? "grid-cols-2" : "grid-cols-3")}
+        >
           <TabsTrigger value="google" disabled={!firebaseEnabled}>
             <GoogleMark className="mr-2 size-4" /> Google
           </TabsTrigger>
-          <TabsTrigger value="student">
-            <GraduationCap className="mr-2 size-4" aria-hidden /> Student
-          </TabsTrigger>
+          {!isSignUp && (
+            <TabsTrigger value="student">
+              <GraduationCap className="mr-2 size-4" aria-hidden /> Student
+            </TabsTrigger>
+          )}
           <TabsTrigger value="email">
             <User className="mr-2 size-4" aria-hidden /> Email
           </TabsTrigger>
@@ -314,13 +331,13 @@ export function AuthForm({
                     <SelectValue placeholder="Choose one" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="STUDENT">Student</SelectItem>
                     <SelectItem value="TEACHER">Teacher</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Students sign in with their school student number. Teachers get
-                  a school code to join their staff team.
+                  Students do not sign up here. Their account comes from the
+                  school&apos;s roster, and they sign in with their student
+                  number. Teachers get a school code to join their staff team.
                 </p>
               </div>
             )}
@@ -329,7 +346,7 @@ export function AuthForm({
               type="submit"
               className="h-11 w-full"
               disabled={
-                unavailable || pending || (isSignUp && role !== "TEACHER" && role !== "STUDENT")
+                unavailable || pending || (isSignUp && role !== "TEACHER")
               }
             >
               {pending && <Loader2 className="animate-spin" aria-hidden />}

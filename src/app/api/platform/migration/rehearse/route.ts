@@ -104,35 +104,49 @@ export async function POST() {
         });
         log(`  Created test school: ${testSchool.id}`);
 
-        const testCourse = await prisma.course.create({
-          data: {
-            name: "Test Course",
-            code: "TEST-" + Date.now(),
-            teacherId: (await prisma.user.findFirst({ select: { id: true } }))!.id,
-            schoolId: testSchool.id,
-          },
+        // The rehearsal needs somebody to own the throwaway course. On an
+        // empty platform there is nobody, so the step is skipped rather than
+        // failing the whole run.
+        const rehearsalTeacher = await prisma.user.findFirst({
+          where: { role: "TEACHER" },
+          select: { id: true },
         });
-        log(`  Created test course with schoolId: ${testCourse.id} -> ${testCourse.schoolId}`);
-
-        await prisma.course.delete({ where: { id: testCourse.id } });
+        if (!rehearsalTeacher) {
+          log("  No teacher account exists yet — skipping the course round-trip");
+        } else {
+          const testCourse = await prisma.course.create({
+            data: {
+              name: "Test Course",
+              code: "TEST-" + Date.now(),
+              teacherId: rehearsalTeacher.id,
+              schoolId: testSchool.id,
+            },
+          });
+          log(`  Created test course with schoolId: ${testCourse.id} -> ${testCourse.schoolId}`);
+          await prisma.course.delete({ where: { id: testCourse.id } });
+        }
         await prisma.school.delete({ where: { id: testSchool.id } });
         log("  Cleaned up test records");
 
         // Step 8: Verify old client compatibility
         step = 8;
         log("Step 8: Verifying old client compatibility (nullable tenant columns)...");
-        const legacyCourse = await prisma.course.create({
-          data: {
-            name: "Legacy Test",
-            code: "LEGACY-" + Date.now(),
-            teacherId: (await prisma.user.findFirst({ select: { id: true } }))!.id,
-            schoolId: null,
-            cohortId: null,
-          },
-        });
-        log(`  Created legacy-style course (no tenant): ${legacyCourse.id}`);
-        await prisma.course.delete({ where: { id: legacyCourse.id } });
-        log("  Old client compatibility: OK");
+        if (!rehearsalTeacher) {
+          log("  No teacher account exists yet — skipping the legacy row");
+        } else {
+          const legacyCourse = await prisma.course.create({
+            data: {
+              name: "Legacy Test",
+              code: "LEGACY-" + Date.now(),
+              teacherId: rehearsalTeacher.id,
+              schoolId: null,
+              cohortId: null,
+            },
+          });
+          log(`  Created legacy-style course (no tenant): ${legacyCourse.id}`);
+          await prisma.course.delete({ where: { id: legacyCourse.id } });
+          log("  Old client compatibility: OK");
+        }
 
         log("=== Migration Rehearsal Complete ===");
         log("Summary:");

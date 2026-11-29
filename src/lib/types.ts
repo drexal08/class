@@ -14,6 +14,8 @@ import type {
 export type ActionState = {
   error?: string;
   success?: boolean;
+  /** A line of confirmation text for the person who pressed the button. */
+  message?: string;
   /** Field-level messages, keyed by input name. */
   fieldErrors?: Record<string, string>;
 };

@@ -111,13 +111,22 @@ async function termSchoolIds(userId: string): Promise<string[]> {
  * Without this filter every school in the deployment would see every term and
  * the "active" one would be whichever school was created first.
  */
-export async function listTerms() {
+export type TermSummary = {
+  id: string;
+  academicYear: string;
+  name: string;
+  startsOn: Date;
+  endsOn: Date;
+  isActive: boolean;
+};
+
+export async function listTerms(): Promise<TermSummary[]> {
   const user = await requireUser();
   const where =
     user.platformRole === "SUPERUSER"
       ? {}
       : await termWhereFor(user.id);
-  return prisma.term.findMany({
+  return (await prisma.term.findMany({
     where,
     orderBy: [{ startsOn: "desc" }, { name: "asc" }],
     select: {
@@ -128,15 +137,13 @@ export async function listTerms() {
       endsOn: true,
       isActive: true,
     },
-  });
+  })) as TermSummary[];
 }
 
 async function termWhereFor(userId: string): Promise<Prisma.TermWhereInput> {
   const schoolIds = await termSchoolIds(userId);
   return schoolIds.length > 0 ? { schoolId: { in: schoolIds } } : { schoolId: null };
 }
-
-export type TermSummary = Awaited<ReturnType<typeof listTerms>>[number];
 
 export function pickTerm(
   terms: TermSummary[],

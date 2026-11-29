@@ -10,9 +10,16 @@ import type { BridgeLevel } from "@/generated/prisma/client";
  * A student is always resolved to the level saved in their profile, even if a
  * different `?level=` is supplied. Teachers are refused the tool; admins may
  * inspect any level, whichever role they hold in the LMS.
+ *
+ * The platform superuser is not a teacher at all: their account runs the
+ * platform console, so the student estimator is closed to them.
  */
 export async function getBridgeWorkspace(requestedLevel?: BridgeLevel) {
   const user = await requireUser();
+
+  if (user.platformRole === "SUPERUSER") {
+    return { allowed: false as const, user };
+  }
 
   if (user.role === "TEACHER" && !user.isAdmin) {
     return { allowed: false as const, user };

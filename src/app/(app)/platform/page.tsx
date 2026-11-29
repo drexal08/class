@@ -3,6 +3,13 @@ import { notFound } from "next/navigation";
 
 import { PlatformConsole } from "@/components/school/platform-console";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getHealthReport } from "@/lib/health";
+import {
+  getPlatformCounts,
+  listPlatformAuditEvents,
+  listPlatformImports,
+  listPlatformUsers,
+} from "@/lib/data/platform";
 import { listPlatformSchools } from "@/lib/data/school-admin";
 
 export const metadata: Metadata = { title: "Platform console" };
@@ -12,15 +19,26 @@ export default async function PlatformPage() {
   const user = await getCurrentUser();
   if (!user || user.platformRole !== "SUPERUSER") notFound();
 
-  const schools = await listPlatformSchools();
+  const [schools, counts, users, imports, auditEvents, health] =
+    await Promise.all([
+      listPlatformSchools(),
+      getPlatformCounts(),
+      listPlatformUsers(),
+      listPlatformImports(),
+      listPlatformAuditEvents(),
+      getHealthReport(),
+    ]);
 
+  // The console draws its own frame: a sticky rail and a full-height panel,
+  // so the page must not wrap it in the reading-width container.
   return (
-    <div className="container-page py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">Platform console</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        School tenancy and platform structure. Counts only; student data is not shown here.
-      </p>
-      <PlatformConsole schools={schools} />
-    </div>
+    <PlatformConsole
+      schools={schools}
+      counts={counts}
+      users={users}
+      imports={imports}
+      auditEvents={auditEvents}
+      health={health}
+    />
   );
 }

@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/session";
-import { getSchoolAdminOverview, listSchoolDisputes, listSchoolTerms, listTeacherSchools } from "@/lib/data/school-admin";
+
+import { SignOutButton } from "@/components/shared/sign-out-button";
 import { SchoolAdminLayout } from "@/components/school/school-admin-layout";
 import { JoinSchoolPrompt } from "@/components/school/join-school-prompt";
+import { getCurrentUser } from "@/lib/auth/session";
+import {
+  getSchoolAdminOverview,
+  listSchoolDisputes,
+  listSchoolTerms,
+  listTeacherSchools,
+} from "@/lib/data/school-admin";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
+import { displayNameOf } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "School admin" };
 export const dynamic = "force-dynamic";
@@ -26,20 +34,17 @@ export default async function SchoolAdminPage({
   const user = await getCurrentUser();
   if (!user) notFound();
 
+  // The superuser runs the platform console, not a school one.
+  if (user.platformRole === "SUPERUSER") redirect("/platform");
+
   const { school: schoolId } = await searchParams;
   const teacherSchools = (await listTeacherSchools()) as TeacherSchool[];
 
-  // If user has no school memberships, show join prompt
+  // No membership at all. This is also what a teacher sees when they are
+  // signed in with the wrong account, so the page says who is signed in and
+  // offers the way back to the sign-in page.
   if (teacherSchools.length === 0) {
-    return (
-      <div className="container-page py-8">
-        <h1 className="text-2xl font-semibold tracking-tight">School console</h1>
-        <p className="mt-1 text-sm text-muted-foreground">You are not a member of any school.</p>
-        <div className="mt-6">
-          <JoinSchoolPrompt />
-        </div>
-      </div>
-    );
+    return <NoSchoolMembership user={user} />;
   }
 
   // If no school selected and user has exactly one, redirect to it
@@ -51,7 +56,17 @@ export default async function SchoolAdminPage({
   if (schoolId) {
     const membership = teacherSchools.find((s) => s.school.id === schoolId);
     if (!membership) notFound();
-    if (membership.role !== "ADMIN") notFound(); // Only admins see the school admin console
+
+    // A teacher who is not an admin still belongs to the school. They may
+    // open its cohorts; they may not run the console.
+    if (membership.role !== "ADMIN") {
+      return (
+        <NotAnAdmin
+          user={user}
+          schoolName={membership.school.name}
+        />
+      );
+    }
 
     const overview = await getSchoolAdminOverview(schoolId);
     if (!overview) notFound();
@@ -92,12 +107,89 @@ export default async function SchoolAdminPage({
           <a
             key={school.id}
             href={`/admin?school=${school.id}`}
-            className="block rounded-lg border border-border p-5 hover:border-accent hover:bg-secondary/50 transition-colors"
+            className="block rounded-lg border border-border p-5 transition-colors hover:border-accent hover:bg-secondary/50"
           >
             <h3 className="font-semibold">{school.name}</h3>
             <p className="mt-1 text-sm text-muted-foreground">Your role: {role}</p>
           </a>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The page shown when the person is not in a school.
+ *
+ * The account that is signed in is named on the page: the usual way to end up
+ * here is to have signed in as a student to test something, and the console
+ * then looks like it has taken the access away.
+ */
+function NoSchoolMembership({
+  user,
+}: {
+  user: { displayName: string | null; email: string; role: string };
+}) {
+  const isStudent = user.role === "STUDENT";
+
+  return (
+    <div className="container-page py-8">
+      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        Signed in as {displayNameOf(user)} · {user.email}
+      </p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight">School console</h1>
+      {isStudent ? (
+        <>
+          <p className="mt-1 text-sm text-muted-foreground">
+            This is a student account. The school console belongs to teachers,
+            and students see their own classes, grades and attendance instead.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <SignOutButton label="Sign in as a teacher" />
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-muted-foreground">
+            You are not a member of any school yet.
+          </p>
+          <div className="mt-6 flex flex-wrap items-start gap-3">
+            <JoinSchoolPrompt />
+            <SignOutButton label="Sign in as someone else" variant="ghost" />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The page shown to a teacher who is not an admin of their school. */
+function NotAnAdmin({
+  user,
+  schoolName,
+}: {
+  user: { displayName: string | null; email: string; role: string };
+  schoolName: string;
+}) {
+  return (
+    <div className="container-page py-8">
+      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        Signed in as {displayNameOf(user)} · {user.email}
+      </p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight">{schoolName}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">
+        You are a teacher in this school. The console — teachers, cohorts,
+        imports and terms — is run by the school admin, so it is not open to
+        you yet. Your classes are on the dashboard.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-2">
+        <a
+          href="/dashboard"
+          className="text-sm underline-offset-4 hover:underline"
+        >
+          Go to your classes
+        </a>
+        <SignOutButton label="Sign in as someone else" variant="ghost" />
       </div>
     </div>
   );

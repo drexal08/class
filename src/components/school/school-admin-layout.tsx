@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Users, GraduationCap, AlertTriangle, Upload, RotateCcw, Settings, ArrowRight, Copy, Calendar, CalendarRange } from "lucide-react";
+import { ChevronUp, ChevronDown, Users, GraduationCap, AlertTriangle, Upload, RotateCcw, Settings, ArrowRight, Copy, Calendar, CalendarRange } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CohortImport } from "@/components/cohort/cohort-import";
 import { TermManager } from "@/components/admin/term-manager";
+import { ConsoleSidebar } from "@/components/school/console-sidebar";
+import { CohortDeleteButton } from "@/components/school/cohort-delete";
 import { DisputeQueue } from "@/components/school/dispute-queue";
 import { ImportHistory } from "@/components/school/import-history";
 import {
@@ -157,72 +159,39 @@ export function SchoolAdminLayout({
   }
 
   return (
-    <div className="flex h-full min-h-screen">
-      {/* Sidebar */}
-      <aside
-        className={cn(
-          "flex flex-col border-r border-border bg-card transition-all duration-200",
-          sidebarCollapsed ? "w-16" : "w-52"
-        )}
-        aria-label="School admin navigation"
-      >
-        {/* Header */}
-        <div className={cn("flex items-center justify-between h-16 px-4 border-b border-border", sidebarCollapsed && "justify-center")}>
-          {!sidebarCollapsed && (
-            <div className="flex-1 min-w-0">
-              <p className="font-semibold text-lg truncate">{school.name}</p>
-              <p className="text-xs text-muted-foreground truncate">{school.slug}</p>
-            </div>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!sidebarCollapsed}
-          >
-            {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </Button>
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto p-3" aria-label="Main navigation">
-          <div className="space-y-1">
-            {TABS.map((tab) => (
-                <Button
-                  key={tab.value}
-                  variant={activeTab === tab.value ? "default" : "ghost"}
-                  className={cn(
-                    "w-full justify-start gap-3 transition-colors",
-                    sidebarCollapsed && "justify-center px-2"
-                  )}
-                  onClick={() => goToTab(tab.value)}
-                  aria-current={activeTab === tab.value ? "page" : undefined}
-                  title={sidebarCollapsed ? tab.label : undefined}
-                >
-                  <span className="flex-shrink-0">{tab.icon}</span>
-                  {!sidebarCollapsed && <span className="font-medium">{tab.label}</span>}
-                </Button>
-              ))}
-            </div>
-          </nav>
-
-        {/* Footer */}
-        <div className={cn("p-3 border-t border-border", sidebarCollapsed && "hidden")}>
-          <div className="text-xs text-muted-foreground text-center">
-            {cohorts.length} cohort{cohorts.length !== 1 ? "s" : ""} &bull; {members.filter(m => m.status === "ACTIVE").length} active teachers
+    <div className="console-ui flex min-h-[calc(100vh-4rem)] items-start">
+      <ConsoleSidebar
+        label="School admin navigation"
+        title={school.name}
+        subtitle={school.slug}
+        items={TABS.map((tab) => ({
+          value: tab.value,
+          label: tab.label,
+          icon: tab.icon,
+        }))}
+        active={activeTab}
+        onSelect={(value) => goToTab(value as AdminTab)}
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+        footer={
+          <div className="text-center text-xs text-muted-foreground">
+            {cohorts.length} cohort{cohorts.length !== 1 ? "s" : ""} &bull;{" "}
+            {members.filter((member) => member.status === "ACTIVE").length} active
+            teachers
           </div>
-        </div>
-      </aside>
+        }
+      />
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto p-6 lg:p-8">
-        <div className="max-w-7xl mx-auto space-y-6">
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto max-w-7xl space-y-6">
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight">{activeTabConfig.label}</h1>
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                {school.name} · school console
+              </p>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight">{activeTabConfig.label}</h1>
               <p className="mt-1 text-sm text-muted-foreground">{activeTabConfig.description}</p>
             </div>
           </div>
@@ -365,21 +334,24 @@ function CohortsTab({ cohorts }: { cohorts: Cohort[] }) {
         <CardContent>
           <div className="space-y-4">
             {cohorts.map((cohort: Cohort) => (
-              <div key={cohort.id} className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg border border-border hover:bg-secondary/50 transition-colors">
-                <div>
-                  <p className="font-medium">{cohort.label}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {cohort.grade} &bull; {cohort.combination.name} &bull; {cohort.academicYear}/{cohort.academicYear + 1}
-                    &bull; {cohort._count.members} students &bull; {cohort._count.courses} courses
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <code className="rounded bg-secondary px-2 py-1 font-mono text-sm">
-                    {cohort.joinCodes[0]?.code ?? "—"}
-                  </code>
-                  <Button variant="outline" size="sm" onClick={() => window.location.href = `/admin/cohort/${cohort.id}`}>
-                    Open
-                  </Button>
+              <div key={cohort.id} className="border border-border p-4 transition-colors hover:bg-secondary/50">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{cohort.label}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {cohort.grade} &bull; {cohort.combination.name} &bull; {cohort.academicYear}/{cohort.academicYear + 1}
+                      &bull; {cohort._count.members} students &bull; {cohort._count.courses} courses
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="border border-border bg-secondary px-2 py-1 font-mono text-sm">
+                      {cohort.joinCodes[0]?.code ?? "—"}
+                    </code>
+                    <Button variant="outline" size="sm" onClick={() => window.location.href = `/admin/cohort/${cohort.id}`}>
+                      Open
+                    </Button>
+                    <CohortDeleteButton cohortId={cohort.id} cohortLabel={cohort.label} />
+                  </div>
                 </div>
               </div>
             ))}

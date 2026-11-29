@@ -19,8 +19,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const parsed = searchSchema.safeParse({
     q: searchParams.get("q"),
-    type: searchParams.get("type"),
-    limit: searchParams.get("limit"),
+    // An absent parameter has to arrive as undefined: zod's default only
+    // stands in for a missing key, not for an explicit null.
+    type: searchParams.get("type") ?? undefined,
+    limit: searchParams.get("limit") ?? undefined,
   });
 
   if (!parsed.success) {

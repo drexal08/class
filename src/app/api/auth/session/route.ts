@@ -13,6 +13,7 @@ import { getAdminAuth } from "@/lib/firebase/admin";
 import {
   ensureAuthIdentity,
   resolveCanonicalUser,
+  sessionUserSelect,
 } from "@/lib/auth/identity";
 import { prisma } from "@/lib/prisma";
 import { accountRoleDecision } from "@/lib/rules";
@@ -108,11 +109,24 @@ export async function signInWithFirebase(
   const bootstrapSuperuser = shouldBootstrapSuperuser(decoded);
   const existing = await resolveCanonicalUser(decoded.uid);
 
+  // A Firebase account can be deleted and recreated: the address stays, the
+  // uid does not. Without this the person lands on a brand-new account with
+  // none of their school, classes or history, which reads as "my access was
+  // taken away". The address identifies the account here.
+  const adopted =
+    existing ??
+    (await adoptAccountByEmail(
+      decoded.uid,
+      email,
+      decoded.email_verified === true ||
+        decoded.firebase?.sign_in_provider === "password",
+    ));
+
   if (options?.requiredStudentCode) {
     if (
-      !existing ||
-      existing.role !== "STUDENT" ||
-      existing.studentCode !== options.requiredStudentCode
+      !adopted ||
+      adopted.role !== "STUDENT" ||
+      adopted.studentCode !== options.requiredStudentCode
     ) {
       return NextResponse.json(
         { error: "Code or password is incorrect." },
@@ -122,7 +136,7 @@ export async function signInWithFirebase(
   }
 
   const decision = accountRoleDecision({
-    existingRole: existing?.role ?? null,
+    existingRole: adopted?.role ?? null,
     intendedRole,
   });
 
@@ -156,13 +170,13 @@ export async function signInWithFirebase(
     return NextResponse.json({ ok: true, role: created.role, platformRole: created.platformRole });
   }
 
-  const isPrimaryIdentity = existing!.id === decoded.uid;
+  const isPrimaryIdentity = adopted!.id === decoded.uid;
   const updated = await prisma.user.update({
-    where: { id: existing!.id },
+    where: { id: adopted!.id },
     data: {
       // A secondary UID must not flip the canonical account between Google and
       // synthetic addresses. CODE accounts always retain their auth email.
-      email: isPrimaryIdentity && existing!.authKind !== "CODE" && email ? email : undefined,
+      email: isPrimaryIdentity && adopted!.authKind !== "CODE" && email ? email : undefined,
       displayName: displayName ?? undefined,
       avatarUrl: avatarUrl ?? undefined,
       contactEmail: !isPrimaryIdentity && decoded.email_verified && email ? email : undefined,
@@ -178,6 +192,39 @@ export async function signInWithFirebase(
 
   await createFirebaseSession(idToken);
   return NextResponse.json({ ok: true, role: updated.role, platformRole: updated.platformRole });
+}
+
+/**
+ * Links a new Firebase uid to the account that already holds the address.
+ *
+ * The uid is not the account: it is one way into it. A Firebase account that
+ * was deleted and recreated comes back with a new uid and the same address,
+ * and the person must land on the same LMS account as before — with the same
+ * school membership, classes and marks — not on an empty new one.
+ *
+ * Only a proven address is adopted: a Google account with a verified
+ * address, or a password sign-in, which proves the address by knowing the
+ * password. The uid is written to the identity table so every later request
+ * resolves to the same account.
+ */
+async function adoptAccountByEmail(
+  providerUid: string,
+  email: string,
+  addressProven: boolean,
+) {
+  if (!email || !addressProven) return null;
+  // The identity row is what makes the link stick, and it cannot be written
+  // without knowing which Firebase project it belongs to.
+  if (!process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim()) return null;
+
+  const byEmail = await prisma.user.findUnique({
+    where: { email },
+    select: sessionUserSelect,
+  });
+  if (!byEmail || byEmail.archivedAt) return null;
+
+  await ensureAuthIdentity({ userId: byEmail.id, providerUid, email });
+  return byEmail;
 }
 
 function shouldBootstrapSuperuser(decoded: {

@@ -24,7 +24,7 @@ export async function AppHeader({ user }: { user: SessionUser }) {
     <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
       <div className="container-page flex h-16 items-center gap-4">
         <Link
-          href="/dashboard"
+          href={user.platformRole === "SUPERUSER" ? "/platform" : "/dashboard"}
           className="flex shrink-0 items-center rounded-md"
           aria-label={siteConfig.name}
         >
@@ -34,6 +34,7 @@ export async function AppHeader({ user }: { user: SessionUser }) {
         <PrimaryNav
           role={user.role}
           isAdmin={user.isAdmin}
+          platformRole={user.platformRole}
           schoolHref={schoolHref}
           platformHref={platformHref}
         />

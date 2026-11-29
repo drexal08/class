@@ -209,6 +209,28 @@
     max-width: 80rem;
   }
 
+  /* -------------------------------------------------------------------------
+     Console style
+
+     The consoles are dense work surfaces, not cards on a page. Inside this
+     scope the shared primitives lose their rounded corners: borders and
+     hairlines carry the structure, the way a spreadsheet or an admin tool
+     does. The radius utilities are compiled from `--radius`, so overriding
+     that one variable squares the whole scope; the larger radii need their
+     own rule because they are calculated from it.
+
+     The student-facing pages keep the softer shape.
+     ------------------------------------------------------------------------- */
+  .console-ui {
+    --radius: 0px;
+  }
+
+  .console-ui .rounded-xl,
+  .console-ui .rounded-2xl,
+  .console-ui .rounded-3xl {
+    border-radius: 0;
+  }
+
   @media (min-width: 768px) {
     .container-page {
       padding-inline: 1.5rem;

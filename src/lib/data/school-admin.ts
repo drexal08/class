@@ -2,12 +2,19 @@ import "server-only";
 
 import { requireAdmin, requireUser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
-import type { PlatformSchoolView } from "@/components/school/platform-console";
+import type { PlatformSchoolView } from "@/lib/data/platform-types";
 import {
   requireSchoolAdmin,
   requireSuperuser,
 } from "@/lib/sdms/access";
 
+/**
+ * The schools the caller belongs to.
+ *
+ * Every membership counts, not only the admin ones: a teacher who is not an
+ * admin is still a member of a school, and telling them otherwise is how
+ * people end up thinking their access was taken away.
+ */
 export async function listTeacherSchools() {
   const user = await requireUser();
   return prisma.schoolMember.findMany({
@@ -20,6 +27,7 @@ export async function listTeacherSchools() {
   });
 }
 
+/** The schools the caller administers. */
 export async function listAdminSchools() {
   const user = await requireUser();
   return prisma.schoolMember.findMany({

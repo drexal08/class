@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Archive, GraduationCap, School, ArrowRight } from "lucide-react";
 
 import { CourseCard } from "@/components/course/course-card";
@@ -27,6 +28,11 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
+
+  // The platform superuser is not a teacher and not a student. Their account
+  // has no classes, so the platform console is where they belong.
+  if (user?.platformRole === "SUPERUSER") redirect("/platform");
+
   const courses = await listUserCourses();
 
   const [today, overview, school] = await Promise.all([

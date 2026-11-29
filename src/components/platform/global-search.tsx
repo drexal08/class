@@ -1,18 +1,24 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
+import { BookOpen, Building2, GraduationCap, Loader2, Search, Users } from "lucide-react";
 
+import { Panel, PanelEmpty, PanelHeader, PanelRowLine } from "@/components/platform/panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Search, ChevronLeft, ChevronRight, Building2, Users, BookOpen, GraduationCap } from "lucide-react";
-import { format } from "date-fns";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
-interface SearchResult {
+type SearchType = "all" | "schools" | "users" | "cohorts" | "courses";
+
+type SearchResult = {
   schools?: Array<{
     id: string;
     name: string;
@@ -52,181 +58,210 @@ interface SearchResult {
     teacher: { displayName: string | null; email: string } | null;
     _count: { enrollments: number };
   }>;
-}
+};
 
+/** Search across everything on the platform. */
 export function GlobalSearch() {
   const [query, setQuery] = useState("");
-  const [type, setType] = useState<"all" | "schools" | "users" | "cohorts" | "courses">("all");
-  const handleTypeChange = (value: "all" | "schools" | "users" | "cohorts" | "courses") => setType(value);
+  const [type, setType] = useState<SearchType>("all");
   const [results, setResults] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSearch() {
-    if (!query.trim()) return;
+    const trimmed = query.trim();
+    if (!trimmed) return;
     setLoading(true);
+    setError(null);
     try {
-      const params = new URLSearchParams({
-        q: query,
-        type,
-        limit: "20",
-      });
-      const res = await fetch(`/api/platform/search?${params.toString()}`);
-      if (!res.ok) throw new Error("Search failed");
-      const data = await res.json();
-      setResults(data);
-    } catch (error) {
-      toast.error("Search failed");
+      const params = new URLSearchParams({ q: trimmed, type, limit: "25" });
+      const response = await fetch(`/api/platform/search?${params.toString()}`);
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? `The search failed (${response.status})`);
+      }
+      setResults((await response.json()) as SearchResult);
+    } catch (cause) {
+      setResults(null);
+      setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") {
-      await handleSearch();
-    }
-  }
+  const found =
+    (results?.schools?.length ?? 0) +
+    (results?.users?.length ?? 0) +
+    (results?.cohorts?.length ?? 0) +
+    (results?.courses?.length ?? 0);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5" /> Global Search</CardTitle>
-        <CardDescription>Search across schools, users, cohorts, and courses</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-wrap gap-4">
-          <div className="flex-1 min-w-[300px]">
-            <Label htmlFor="global-search">Search query</Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                id="global-search"
-                placeholder="Search schools, users, cohorts, courses..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={handleKeyDown}
-                className="pl-9"
-              />
-            </div>
+    <Panel>
+      <PanelHeader
+        title="Search the platform"
+        description="Look for a school, an account, a cohort or a class by any part of its name."
+      />
+      <div className="grid gap-3 border-b border-border px-4 py-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+        <div className="space-y-1.5">
+          <Label htmlFor="global-search">Search</Label>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="global-search"
+              placeholder="A name, an email, a student number…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void handleSearch();
+              }}
+              className="pl-9"
+            />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="search-type">Type</Label>
-            <Select value={type} onValueChange={handleTypeChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="All types" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All</SelectItem>
-                <SelectItem value="schools">Schools</SelectItem>
-                <SelectItem value="users">Users</SelectItem>
-                <SelectItem value="cohorts">Cohorts</SelectItem>
-                <SelectItem value="courses">Courses</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <Button onClick={handleSearch} disabled={loading || !query.trim()}>
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Search"}
-          </Button>
         </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="search-type">Kind</Label>
+          <Select
+            value={type}
+            onValueChange={(value) => setType(value as SearchType)}
+          >
+            <SelectTrigger id="search-type" className="w-40">
+              <SelectValue placeholder="Everything" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Everything</SelectItem>
+              <SelectItem value="schools">Schools</SelectItem>
+              <SelectItem value="users">Accounts</SelectItem>
+              <SelectItem value="cohorts">Cohorts</SelectItem>
+              <SelectItem value="courses">Classes</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <Button onClick={handleSearch} disabled={loading || !query.trim()}>
+          {loading ? <Loader2 className="animate-spin" /> : <Search />}
+          Search
+        </Button>
+      </div>
 
-        {results && (
-          <div className="space-y-6">
-            {results.schools && results.schools.length > 0 && (
+      {error ? (
+        <p className="border-b border-border bg-danger-muted px-4 py-3 text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+
+      {results ? (
+        found === 0 ? (
+          <PanelEmpty>Nothing matched that search.</PanelEmpty>
+        ) : (
+          <div className="divide-y divide-border">
+            {results.schools && results.schools.length > 0 ? (
               <ResultSection
                 title={`Schools (${results.schools.length})`}
-                icon={<Building2 className="h-5 w-5" />}
+                icon={<Building2 className="size-4" />}
                 items={results.schools}
-                renderItem={(school: { id: string; name: string; slug: string; isLegacy: boolean; disabledAt: string | null; joinCodes: Array<{ code: string }> }) => (
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">{school.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {school.slug} · {school.joinCodes[0]?.code ?? "No code"}
+                renderItem={(school) => (
+                  <>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{school.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {school.slug} · {school.joinCodes[0]?.code ?? "no code"}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                       <Badge variant={school.disabledAt ? "danger" : "success"}>
                         {school.disabledAt ? "Disabled" : "Active"}
                       </Badge>
-                      <Badge variant={school.isLegacy ? "secondary" : "outline"}>
+                      <Badge variant="outline">
                         {school.isLegacy ? "Legacy" : "Standard"}
                       </Badge>
                     </div>
-                  </div>
+                  </>
                 )}
               />
-            )}
+            ) : null}
 
-            {results.users && results.users.length > 0 && (
+            {results.users && results.users.length > 0 ? (
               <ResultSection
-                title={`Users (${results.users.length})`}
-                icon={<Users className="h-5 w-5" />}
+                title={`Accounts (${results.users.length})`}
+                icon={<Users className="size-4" />}
                 items={results.users}
-                renderItem={(user: { id: string; email: string; displayName: string | null; studentCode: string | null; role: string; platformRole: string | null; authKind: string; createdAt: string; _count: { enrollments: number; createdCourses: number } }) => (
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">{user.displayName ?? "—"}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {user.email} · {user.studentCode ? <code className="font-mono text-xs">{user.studentCode}</code> : <span>No student code</span>}
+                renderItem={(user) => (
+                  <>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {user.displayName ?? "—"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {user.email}
+                        {user.studentCode ? (
+                          <span className="ml-1 font-mono">{user.studentCode}</span>
+                        ) : null}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                       <Badge variant="outline">{user.role}</Badge>
-                      {user.platformRole && <Badge variant="secondary">{user.platformRole}</Badge>}
+                      {user.platformRole && user.platformRole !== "USER" ? (
+                        <Badge variant="secondary">{user.platformRole}</Badge>
+                      ) : null}
                     </div>
-                  </div>
+                  </>
                 )}
               />
-            )}
+            ) : null}
 
-            {results.cohorts && results.cohorts.length > 0 && (
+            {results.cohorts && results.cohorts.length > 0 ? (
               <ResultSection
                 title={`Cohorts (${results.cohorts.length})`}
-                icon={<GraduationCap className="h-5 w-5" />}
+                icon={<GraduationCap className="size-4" />}
                 items={results.cohorts}
-                renderItem={(cohort: { id: string; label: string; grade: string; academicYear: number; school: { id: string; name: string }; combination: { name: string }; _count: { members: number } }) => (
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">{cohort.label}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {cohort.grade} · {cohort.combination.name} · {cohort.academicYear}/{cohort.academicYear + 1}
-                        · {cohort.school.name}
+                renderItem={(cohort) => (
+                  <>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{cohort.label}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {cohort.grade} · {cohort.combination.name} ·{" "}
+                        {cohort.academicYear}/{cohort.academicYear + 1} ·{" "}
+                        {cohort.school.name}
                       </p>
                     </div>
-                    <Badge variant="outline">{cohort._count.members} students</Badge>
-                  </div>
+                    <Badge variant="outline" className="shrink-0">
+                      {cohort._count.members} students
+                    </Badge>
+                  </>
                 )}
               />
-            )}
+            ) : null}
 
-            {results.courses && results.courses.length > 0 && (
+            {results.courses && results.courses.length > 0 ? (
               <ResultSection
-                title={`Courses (${results.courses.length})`}
-                icon={<BookOpen className="h-5 w-5" />}
+                title={`Classes (${results.courses.length})`}
+                icon={<BookOpen className="size-4" />}
                 items={results.courses}
-                renderItem={(course: { id: string; name: string; code: string; subject: string | null; kind: string; school: { id: string; name: string } | null; cohort: { id: string; label: string } | null; teacher: { displayName: string | null; email: string } | null; _count: { enrollments: number } }) => (
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">{course.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {course.code} · {course.kind} · {course.subject ?? "No subject"}
-                        {course.school && <span> · {course.school.name}</span>}
+                renderItem={(course) => (
+                  <>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{course.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {course.code} · {course.subject ?? "no subject"}
+                        {course.school ? ` · ${course.school.name}` : ""}
                       </p>
                     </div>
-                    <Badge variant="outline">{course.kind}</Badge>
-                  </div>
+                    <Badge variant="outline" className="shrink-0">
+                      {course.kind}
+                    </Badge>
+                  </>
                 )}
               />
-            )}
-
-            {!results.schools?.length && !results.users?.length && !results.cohorts?.length && !results.courses?.length && (
-              <p className="text-center text-muted-foreground py-8">No results found.</p>
-            )}
+            ) : null}
           </div>
-        )}
-      </CardContent>
-    </Card>
+        )
+      ) : (
+        <PanelEmpty>
+          Type something above and press Search.
+        </PanelEmpty>
+      )}
+    </Panel>
   );
 }
 
@@ -240,21 +275,18 @@ function ResultSection<T>({
   icon: React.ReactNode;
   items: T[];
   renderItem: (item: T) => React.ReactNode;
-}): React.ReactElement {
+}) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">{icon} {title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-2 max-h-96 overflow-y-auto">
-          {items.map((item, index) => (
-            <div key={index} className="p-3 rounded-lg bg-secondary flex items-center justify-between">
-              {renderItem(item)}
-            </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+    <section>
+      <h3 className="flex items-center gap-2 border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        {icon}
+        {title}
+      </h3>
+      <div className="divide-y divide-border">
+        {items.map((item, index) => (
+          <PanelRowLine key={index}>{renderItem(item)}</PanelRowLine>
+        ))}
+      </div>
+    </section>
   );
 }
