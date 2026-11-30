@@ -41,10 +41,12 @@ type PreviewSheet = {
 type PreviewDiff = {
   sheetName: string;
   cohortLabel: string;
+  stream: string;
   cohortId: string | null;
   creates: number;
   updates: number;
   absentees: number;
+  leftTheClass: number;
   conflicts: string[];
 };
 
@@ -223,8 +225,8 @@ export function CohortImport({
         </CardTitle>
         <CardDescription>
           {cohortLabel
-            ? "Upload the class workbook. The sheet matching this cohort is imported; other sheets are ignored."
-            : "Upload a workbook with one sheet per cohort. Every sheet is imported and its cohort is created or updated."}
+            ? "Upload the class workbook. The sheets matching this cohort are imported, one class per stream; other sheets are ignored."
+            : "Upload a workbook with one sheet per class. Every class is imported and its cohort is created or updated, with a class for each stream inside it."}
         </CardDescription>
       </CardHeader>
 
@@ -406,7 +408,12 @@ export function CohortImport({
                     className="rounded-lg border border-border px-4 py-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium">{diff.cohortLabel}</p>
+                      <p className="text-sm font-medium">
+                        {diff.cohortLabel}
+                        <span className="ml-2 font-normal text-muted-foreground">
+                          {diff.stream}
+                        </span>
+                      </p>
                       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         <span className="text-success">{diff.creates} new</span>
                         <span>{diff.updates} existing</span>
@@ -447,10 +454,21 @@ export function CohortImport({
                           }
                         />
                         <span className="text-muted-foreground">
-                          This sheet is the complete roster for {diff.cohortLabel}.
-                          Check this only if it lists every current student — the{" "}
-                          {diff.absentees} missing will be marked as having left
-                          and lose access to the class.
+                          This sheet is the complete roster for {diff.stream} in{" "}
+                          {diff.cohortLabel}. Check this only if it lists every
+                          current student of the stream — the{" "}
+                          {diff.leftTheClass} missing will be marked as having
+                          left and lose access to the class.{" "}
+                          {diff.absentees - diff.leftTheClass > 0 && (
+                            <>
+                              The other {diff.absentees - diff.leftTheClass}{" "}
+                              {diff.absentees - diff.leftTheClass === 1
+                                ? "student is"
+                                : "students are"}{" "}
+                              on another stream of the same class and will move
+                              there.
+                            </>
+                          )}
                         </span>
                       </label>
                     )}

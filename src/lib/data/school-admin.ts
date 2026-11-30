@@ -140,7 +140,9 @@ export async function getSchoolAdminOverview(schoolId: string) {
           label: true,
           grade: true,
           academicYear: true,
-          combination: { select: { name: true, shortName: true, stream: true } },
+          combination: {
+            select: { id: true, name: true, shortName: true, stream: true },
+          },
           joinCodes: {
             where: { kind: "COHORT" },
             select: { code: true },
@@ -148,6 +150,10 @@ export async function getSchoolAdminOverview(schoolId: string) {
           },
           _count: { select: { members: true, courses: true } },
         },
+      },
+      combinations: {
+        orderBy: [{ stream: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, shortName: true, stream: true },
       },
     },
   });

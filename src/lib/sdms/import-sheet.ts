@@ -32,6 +32,9 @@ export type SheetImportResult = {
   /** Members marked as having left because the sheet is the complete roster. */
   absent: number;
   errors: string[];
+  /** The cohort the sheets were imported into. */
+  cohortId: string;
+  cohortLabel: string;
 };
 
 type CohortRow = {
@@ -43,15 +46,20 @@ type CohortRow = {
 
 type CourseRow = { id: string; code: string };
 
+type StreamRow = { id: string; name: string };
+
 /**
- * Imports one workbook sheet: the cohort, its students, its join codes, its
- * homeroom class and the import snapshot the history shows.
+ * Imports the sheets of one class: the cohort, its students, its join codes,
+ * the class of the year group and the import snapshot the history shows.
  *
- * The sheet is idempotent — importing the same file twice updates the one
- * cohort rather than creating a second one.
+ * The cohort is the class as a whole — S4 — and every stream in it becomes a
+ * class of its own: the students of MS1 sit in MS1, the students of A&H sit
+ * in A&H, and the teacher can set work for either one without troubling the
+ * other. The import is idempotent — importing the same file twice updates
+ * the one cohort rather than creating a second one.
  */
-export async function importSheet(
-  sheet: ParsedCohortSheet,
+export async function importCohort(
+  sheets: ParsedCohortSheet[],
   input: SheetImportInput,
 ): Promise<SheetImportResult> {
   const {
@@ -66,56 +74,74 @@ export async function importSheet(
     warnings,
   } = input;
 
-  const combination = await prisma.combination.upsert({
-    where: {
-      schoolId_name: { schoolId, name: sheet.combination },
-    },
-    create: {
-      schoolId,
-      name: sheet.combination,
-      shortName: sheet.combination.slice(0, 20),
-    },
-    update: {},
-  });
-  await prisma.combinationAlias.upsert({
-    where: {
-      schoolId_normalizedAlias: {
+  const head = sheets[0];
+  if (!head) {
+    throw new Error("A class needs at least one sheet to import");
+  }
+
+  // The streams of the class. They are the school's own streams: the import
+  // matches the workbook's name to the one the school already uses, and
+  // creates it the first time it sees it.
+  const streams = new Map<string, StreamRow>();
+  for (const sheet of sheets) {
+    if (streams.has(sheet.combination)) continue;
+    const combination = (await prisma.combination.upsert({
+      where: {
+        schoolId_name: { schoolId, name: sheet.combination },
+      },
+      create: {
         schoolId,
+        name: sheet.combination,
+        shortName: sheet.combination.slice(0, 20),
+      },
+      update: {},
+      select: { id: true, name: true },
+    })) as StreamRow;
+    await prisma.combinationAlias.upsert({
+      where: {
+        schoolId_normalizedAlias: {
+          schoolId,
+          normalizedAlias: sheet.normalizedCombination,
+        },
+      },
+      create: {
+        schoolId,
+        combinationId: combination.id,
+        alias: sheet.combination,
         normalizedAlias: sheet.normalizedCombination,
       },
-    },
-    create: {
-      schoolId,
-      combinationId: combination.id,
-      alias: sheet.combination,
-      normalizedAlias: sheet.normalizedCombination,
-    },
-    update: {},
-  });
+      update: {},
+    });
+    streams.set(sheet.combination, combination);
+  }
+
+  const headStream = streams.get(head.combination);
+  if (!headStream) {
+    throw new Error("The class has no stream to import");
+  }
 
   const cohort = (await prisma.cohort.upsert({
     where: {
       schoolId_label_academicYear: {
         schoolId,
-        label: sheet.label,
-        academicYear: sheet.academicYear.startYear,
+        label: head.label,
+        academicYear: head.academicYear.startYear,
       },
     },
     create: {
       schoolId,
-      combinationId: combination.id,
-      label: sheet.label,
-      grade: sheet.grade,
-      academicYear: sheet.academicYear.startYear,
-      passwordSeedYear: sheet.academicYear.startYear,
+      combinationId: headStream.id,
+      label: head.label,
+      grade: head.grade,
+      academicYear: head.academicYear.startYear,
+      passwordSeedYear: head.academicYear.startYear,
       passwordPolicy: overridePassword ? "CUSTOM" : "DEFAULT",
       passwordSetAt: new Date(),
       createdById: actorId,
       ownerId: actorId,
     },
     update: {
-      combinationId: combination.id,
-      grade: sheet.grade,
+      grade: head.grade,
       // A routine re-import never changes the cohort password. Only an
       // explicit override moves the cohort to a custom password.
       passwordPolicy: overridePassword ? "CUSTOM" : undefined,
@@ -149,36 +175,138 @@ export async function importSheet(
   const cohortPassword =
     overridePassword ?? defaultCohortPassword(cohort.passwordSeedYear);
 
-  const counters = await importSheetStudents(sheet.students, {
-    schoolId,
-    cohortId: cohort.id,
-    cohortPassword,
-    overridePassword,
-    firebaseAuth,
-    domain,
-  });
+  // Every student of the class, whatever stream they are in.
+  const classCodes = new Set(
+    sheets.flatMap((sheet) => sheet.students.map((student) => student.code)),
+  );
 
-  // Students who were on the roster but are absent from this workbook have
-  // left the cohort. Their account and history are preserved, and they only
-  // leave once the admin confirms the sheet is the full roster.
-  const importedCodes = new Set(sheet.students.map((student) => student.code));
-  const absentMembers = (await prisma.cohortMember.findMany({
-    where: {
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+  let absent = 0;
+  const errors: string[] = [];
+
+  for (const sheet of sheets) {
+    const stream = streams.get(sheet.combination);
+    if (!stream) continue;
+
+    // The class of the stream. It lives inside the cohort, so the teacher
+    // finds MS1 under S4 rather than as a class of its own.
+    const existingClass = (await prisma.course.findFirst({
+      where: { cohortId: cohort.id, subject: stream.name, kind: "SUBJECT" },
+      select: { id: true, code: true },
+    })) as CourseRow | null;
+    const streamClass =
+      existingClass ??
+      ((await prisma.course.create({
+        data: {
+          cohortId: cohort.id,
+          schoolId,
+          combinationId: stream.id,
+          kind: "SUBJECT",
+          name: stream.name,
+          subject: stream.name,
+          code: generateCourseCode("SUBJECT"),
+          teacherId: actorId,
+        },
+        select: { id: true, code: true },
+      })) as CourseRow);
+
+    // One COURSE join code per course, as the database requires.
+    const courseCode = (await prisma.joinCode.findFirst({
+      where: { courseId: streamClass.id, kind: "COURSE" },
+      select: { id: true },
+    })) as { id: string } | null;
+    if (!courseCode) {
+      await prisma.joinCode.create({
+        data: {
+          code: streamClass.code,
+          kind: "COURSE",
+          schoolId,
+          courseId: streamClass.id,
+        },
+      });
+    }
+
+    // The students who were in this stream's class. A student who has moved
+    // to another stream is still in the class, so they are only moved out of
+    // this one.
+    const previous = (await prisma.enrollment.findMany({
+      where: { courseId: streamClass.id, role: "STUDENT", active: true },
+      select: {
+        userId: true,
+        user: { select: { studentCode: true } },
+      },
+    })) as Array<{
+      userId: string;
+      user: { studentCode: string | null };
+    }>;
+    const sheetCodes = new Set(sheet.students.map((student) => student.code));
+    const missing = previous.filter(
+      (row) =>
+        !row.user.studentCode || !sheetCodes.has(row.user.studentCode),
+    );
+
+    if (missing.length > 0) {
+      // A student who is on another sheet of the same class has changed
+      // stream; only a student who is on none of them has left the class.
+      const leftTheClass = missing.filter(
+        (row) => !row.user.studentCode || !classCodes.has(row.user.studentCode),
+      );
+      const rosterIsComplete = confirmedComplete.has(sheet.sheetName);
+      if (rosterIsComplete && leftTheClass.length > 0) {
+        await prisma.cohortMember.updateMany({
+          where: {
+            cohortId: cohort.id,
+            userId: { in: leftTheClass.map((row) => row.userId) },
+            status: "ACTIVE",
+          },
+          data: { status: "LEFT" },
+        });
+        absent += leftTheClass.length;
+      }
+      // The students who moved stream keep their place in the class.
+      await prisma.enrollment.updateMany({
+        where: {
+          courseId: streamClass.id,
+          role: "STUDENT",
+          userId: { in: missing.map((row) => row.userId) },
+        },
+        data: { active: false, leftAt: new Date() },
+      });
+    }
+
+    const counters = await importSheetStudents(sheet.students, {
+      schoolId,
       cohortId: cohort.id,
-      status: "ACTIVE",
-      user: { studentCode: { notIn: Array.from(importedCodes) } },
-    },
-    select: { id: true },
-  })) as Array<{ id: string }>;
-  if (confirmedComplete.has(sheet.sheetName) && absentMembers.length > 0) {
-    await prisma.cohortMember.updateMany({
-      where: { id: { in: absentMembers.map((member) => member.id) } },
-      data: { status: "LEFT" },
+      cohortPassword,
+      overridePassword,
+      firebaseAuth,
+      domain,
+    });
+    created += counters.created;
+    updated += counters.updated;
+    skipped += counters.skipped;
+    errors.push(...counters.errors);
+
+    // The students of the sheet sit in their stream's class.
+    await inChunks(counters.userIds, 10, async (userId) => {
+      await prisma.enrollment.upsert({
+        where: { userId_courseId: { userId, courseId: streamClass.id } },
+        create: {
+          userId,
+          courseId: streamClass.id,
+          role: "STUDENT",
+          active: true,
+        },
+        update: { active: true, leftAt: null },
+      });
     });
   }
 
-  // Every cohort gets a homeroom course so imported students land in a class
-  // immediately instead of an empty dashboard.
+  // Every cohort gets a homeroom class so imported students land in a class
+  // immediately instead of an empty dashboard. This is the class of the year
+  // group; the streams are the classes inside it.
   const existingHomeroom = (await prisma.course.findFirst({
     where: { cohortId: cohort.id, kind: "HOMEROOM" },
     select: { id: true, code: true },
@@ -198,11 +326,11 @@ export async function importSheet(
     })) as CourseRow);
 
   // One COURSE join code per course, as the database requires.
-  const courseCode = (await prisma.joinCode.findFirst({
+  const homeroomCode = (await prisma.joinCode.findFirst({
     where: { courseId: homeroom.id, kind: "COURSE" },
     select: { id: true },
   })) as { id: string } | null;
-  if (!courseCode) {
+  if (!homeroomCode) {
     await prisma.joinCode.create({
       data: {
         code: homeroom.code,
@@ -264,15 +392,17 @@ export async function importSheet(
   // stacking duplicate rows in the history.
   const snapshot = {
     importedById: actorId,
-    rows: sheet.students.length,
-    created: counters.created,
-    updated: counters.updated,
-    skipped: counters.skipped,
+    rows: sheets.reduce((sum, sheet) => sum + sheet.students.length, 0),
+    created,
+    updated,
+    skipped,
     warnings: warnings
-      .filter((warning) => warning.sheetName === sheet.sheetName)
+      .filter((warning) =>
+        sheets.some((sheet) => sheet.sheetName === warning.sheetName),
+      )
       .map((warning) => warning.message),
-    roster: Array.from(importedCodes),
-    errors: counters.errors,
+    roster: Array.from(classCodes),
+    errors,
     passwordPolicy: cohort.passwordPolicy,
   };
   await prisma.cohortImport.upsert({
@@ -288,12 +418,12 @@ export async function importSheet(
   });
 
   return {
-    created: counters.created,
-    updated: counters.updated,
-    skipped: counters.skipped,
-    absent: absentMembers.length > 0 && confirmedComplete.has(sheet.sheetName)
-      ? absentMembers.length
-      : 0,
-    errors: counters.errors,
+    created,
+    updated,
+    skipped,
+    absent,
+    errors,
+    cohortId: cohort.id,
+    cohortLabel: cohort.label,
   };
 }

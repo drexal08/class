@@ -36,7 +36,6 @@ export function ConsoleSidebar({
   onSelect,
   collapsed,
   onToggle,
-  footer,
 }: {
   label: string;
   title: string;
@@ -46,7 +45,6 @@ export function ConsoleSidebar({
   onSelect: (value: string) => void;
   collapsed: boolean;
   onToggle: () => void;
-  footer?: React.ReactNode;
 }) {
   return (
     <aside
@@ -111,12 +109,6 @@ export function ConsoleSidebar({
           ))}
         </div>
       </nav>
-
-      {!collapsed && footer ? (
-        <div className="hidden shrink-0 border-t border-border p-3 md:block">
-          {footer}
-        </div>
-      ) : null}
     </aside>
   );
 }

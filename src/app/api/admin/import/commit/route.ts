@@ -9,7 +9,8 @@ import { prisma } from "@/lib/prisma";
 import { requireCohortManager, requireSchoolAdmin } from "@/lib/sdms/access";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
 import { studentAuthEmail } from "@/lib/sdms/import-normalization";
-import { importSheet } from "@/lib/sdms/import-sheet";
+import { importCohort } from "@/lib/sdms/import-sheet";
+import { groupSheetsByCohort } from "@/lib/sdms/import-target";
 import { sdmsSecret } from "@/lib/sdms/secret";
 import type { ParsedCohortSheet, WorkbookIssue } from "@/lib/sdms/workbook-parser";
 
@@ -206,8 +207,11 @@ async function runImport(context: CommitContext): Promise<
   let absentTotal = 0;
 
   try {
-    for (const sheet of payload.sheets) {
-      const result = await importSheet(sheet, {
+    // The sheets of a class belong to one cohort, and each of them to one
+    // stream inside it: S4 with MS1, MS2 and A&H is one class with three
+    // classes in it, not three classes of its own.
+    for (const group of groupSheetsByCohort(payload.sheets)) {
+      const result = await importCohort(group, {
         schoolId: preview.schoolId,
         fileName: preview.fileName,
         fileHash: preview.fileHash,

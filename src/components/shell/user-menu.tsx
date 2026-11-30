@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, Settings, Shield, School } from "lucide-react";
+import { LogOut, Settings, School } from "lucide-react";
 
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -20,11 +20,9 @@ import { displayNameOf } from "@/lib/utils";
 
 export function UserMenu({
   user,
-  schoolHref,
   joinSchoolHref,
 }: {
   user: SessionUser;
-  schoolHref?: string | null;
   joinSchoolHref?: string | null;
 }) {
   const isSuperuser = user.platformRole === "SUPERUSER";
@@ -72,29 +70,10 @@ export function UserMenu({
           </Link>
         </DropdownMenuItem>
 
-        {/* A school admin manages a whole school: teachers, cohorts, imports and
-            terms. Hiding it behind the navigation made the console look like it
-            did not exist. */}
-        {schoolHref && (
-          <DropdownMenuItem asChild>
-            <Link href={schoolHref}>
-              <School />
-              School console
-            </Link>
-          </DropdownMenuItem>
-        )}
-
-        {/* The platform superuser runs the platform console and nothing else:
-            no classes, no cohorts, no student tools. */}
-        {isSuperuser && (
-          <DropdownMenuItem asChild>
-            <Link href="/platform">
-              <Shield />
-              Platform console
-            </Link>
-          </DropdownMenuItem>
-        )}
-
+        {/* The school console and the platform console are in the navigation
+            already: a school admin sees "School Admin" and the superuser sees
+            "Platform" in the bar above. Repeating them here gave the same
+            destination two names and no new way to reach it. */}
         {/* A teacher without a staff team joins a school with the school's
             own code. */}
         {joinSchoolHref && (

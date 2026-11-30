@@ -12,15 +12,19 @@ import type { ParsedCohortSheet } from "@/lib/sdms/workbook-parser";
 export type ImportSheetDiff = {
   sheetName: string;
   cohortLabel: string;
+  /** The stream this sheet holds the students of. */
+  stream: string;
   /** The cohort this sheet targets, when one already exists. */
   cohortId: string | null;
   /** Students with no account yet. */
   creates: number;
   /** Students whose account already exists and will be updated in place. */
   updates: number;
-  /** Active cohort members missing from the sheet. They only leave if the
+  /** Students in this stream who are not on the sheet. They only leave if the
    *  admin confirms the sheet is the complete roster. */
   absentees: number;
+  /** The students who are in no stream of this class, so they leave it. */
+  leftTheClass: number;
   /** Rows that will be rejected, one message per code. */
   conflicts: string[];
 };
@@ -44,12 +48,15 @@ type DiffMembership = {
  *
  * `emailFor` resolves the sign-in email a student code would get, which
  * depends on whether the deployment creates Firebase accounts or local
- * development identities.
+ * development identities. `classCodes` holds every student code of the class
+ * the sheet belongs to, so a student who has moved to another stream is not
+ * counted as having left the class.
  */
 export async function computeSheetDiff(
   schoolId: string,
   sheet: ParsedCohortSheet,
   emailFor: (code: string) => string,
+  classCodes: Set<string> = new Set(),
 ): Promise<ImportSheetDiff> {
   const codes = sheet.students.map((student) => student.code);
   const codeSet = new Set(codes);
@@ -157,25 +164,41 @@ export async function computeSheetDiff(
     updates += 1;
   }
 
-  // Members already on the cohort's roster who are absent from the sheet.
+  // The students who are in this stream but not on its sheet. A student who
+  // is on another sheet of the same class has changed stream; a student on
+  // none of them has left the class.
   let absentees = 0;
+  let leftTheClass = 0;
   if (cohort) {
-    const activeMembers = (await prisma.cohortMember.findMany({
-      where: { cohortId: cohort.id, status: "ACTIVE" },
-      select: { user: { select: { studentCode: true } } },
-    })) as Array<{ user: { studentCode: string | null } }>;
-    absentees = activeMembers.filter(
-      (member) => !member.user.studentCode || !codeSet.has(member.user.studentCode),
-    ).length;
+    const streamClass = (await prisma.course.findFirst({
+      where: { cohortId: cohort.id, subject: sheet.combination, kind: "SUBJECT" },
+      select: { id: true },
+    })) as { id: string } | null;
+    if (streamClass) {
+      const inStream = (await prisma.enrollment.findMany({
+        where: { courseId: streamClass.id, role: "STUDENT", active: true },
+        select: { user: { select: { studentCode: true } } },
+      })) as Array<{ user: { studentCode: string | null } }>;
+      const missing = inStream.filter(
+        (row) => !row.user.studentCode || !codeSet.has(row.user.studentCode),
+      );
+      absentees = missing.length;
+      leftTheClass = missing.filter(
+        (row) =>
+          !row.user.studentCode || !classCodes.has(row.user.studentCode),
+      ).length;
+    }
   }
 
   return {
     sheetName: sheet.sheetName,
     cohortLabel: sheet.label,
+    stream: sheet.combination,
     cohortId: cohort?.id ?? null,
     creates,
     updates,
     absentees,
+    leftTheClass,
     conflicts,
   };
 }

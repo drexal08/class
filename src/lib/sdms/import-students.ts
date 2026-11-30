@@ -19,6 +19,13 @@ export type StudentImportResult = {
   updated: number;
   skipped: number;
   errors: string[];
+  /**
+   * The students this sheet put on the roster.
+   *
+   * The import needs their ids to enrol them in the class of their stream:
+   * the cohort is the whole year group and each stream is a class inside it.
+   */
+  userIds: string[];
 };
 
 export type StudentImportContext = {
@@ -81,6 +88,7 @@ export async function importSheetStudents(
     updated: 0,
     skipped: 0,
     errors: [],
+    userIds: [],
   };
 
   const codes = students.map((student) => student.code);
@@ -301,6 +309,7 @@ export async function importSheetStudents(
       } else {
         counters.created += 1;
       }
+      counters.userIds.push(userRowId);
     } catch (error) {
       counters.skipped += 1;
       if (counters.errors.length < MAX_REPORTED_ERRORS) {

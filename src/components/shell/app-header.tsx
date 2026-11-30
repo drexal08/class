@@ -43,11 +43,7 @@ export async function AppHeader({ user }: { user: SessionUser }) {
           <Suspense fallback={<NotificationBellFallback />}>
             <NotificationBell userId={user.id} />
           </Suspense>
-          <UserMenu
-            user={user}
-            schoolHref={schoolHref}
-            joinSchoolHref={joinSchoolHref}
-          />
+          <UserMenu user={user} joinSchoolHref={joinSchoolHref} />
         </div>
       </div>
     </header>

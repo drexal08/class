@@ -323,6 +323,41 @@
     max-width: 48rem;
   }
 
+  /* -------------------------------------------------------------------------
+     The printed report card
+
+     The sheet is drawn in points, so the paper has to be letter paper turned
+     on its side with no margin of its own: 792 by 612 points. The chrome of
+     the application is hidden while it prints, and every sheet after the first
+     starts a new page.
+     ------------------------------------------------------------------------- */
+  @page {
+    size: 11in 8.5in;
+    margin: 0;
+  }
+
+  @media print {
+    body {
+      background: #ffffff;
+    }
+
+    .report-card-page {
+      padding: 0 !important;
+      margin: 0 !important;
+      max-width: none !important;
+      width: auto !important;
+    }
+
+    .report-card-page + .report-card-page {
+      page-break-before: always;
+      break-before: page;
+    }
+
+    .print-hide {
+      display: none !important;
+    }
+  }
+
   @media (min-width: 768px) {
     .container-feed {
       padding-inline: 1.5rem;

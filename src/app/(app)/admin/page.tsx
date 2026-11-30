@@ -12,6 +12,10 @@ import {
   listSchoolTerms,
   listTeacherSchools,
 } from "@/lib/data/school-admin";
+import {
+  getReportCardSettings,
+  listReportStudents,
+} from "@/lib/data/report-card";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
 import { displayNameOf } from "@/lib/utils";
 
@@ -72,11 +76,14 @@ export default async function SchoolAdminPage({
     const overview = await getSchoolAdminOverview(schoolId);
     if (!overview) notFound();
 
-    const [readiness, terms, disputes] = await Promise.all([
-      currentImportReadiness(),
-      listSchoolTerms(schoolId),
-      listSchoolDisputes(schoolId),
-    ]);
+    const [readiness, terms, disputes, reportSettings, reportStudents] =
+      await Promise.all([
+        currentImportReadiness(),
+        listSchoolTerms(schoolId),
+        listSchoolDisputes(schoolId),
+        getReportCardSettings(schoolId),
+        listReportStudents(schoolId),
+      ]);
 
     return (
       <SchoolAdminLayout
@@ -94,6 +101,9 @@ export default async function SchoolAdminPage({
         importReadiness={readiness}
         terms={terms}
         disputes={disputes}
+        reportSettings={reportSettings}
+        reportStudents={reportStudents}
+        combinations={overview.combinations}
       />
     );
   }

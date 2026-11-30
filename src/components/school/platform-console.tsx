@@ -74,12 +74,6 @@ export function PlatformConsole({
         onSelect={(value) => setActiveTab(value as PlatformTab)}
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
-        footer={
-          <p className="text-center text-xs text-muted-foreground">
-            {stats.schools} school{stats.schools === 1 ? "" : "s"} ·{" "}
-            {stats.students.toLocaleString()} students
-          </p>
-        }
       />
 
       <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">

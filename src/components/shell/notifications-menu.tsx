@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import Link from "next/link";
+import { Bell, CheckCheck, Maximize2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -142,6 +144,15 @@ export function NotificationsMenu({
             ))}
           </ul>
         )}
+
+        {/* The dropdown is a glance; the full feed has a page of its own. */}
+        <DropdownMenuSeparator className="m-0" />
+        <DropdownMenuItem asChild>
+          <Link href="/notifications" className="justify-between gap-2">
+            View all notifications
+            <Maximize2 className="size-3.5 text-muted-foreground" aria-hidden />
+          </Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

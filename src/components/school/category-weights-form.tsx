@@ -11,6 +11,11 @@ import {
   saveCategorySetAction,
   seedDefaultCategoriesAction,
 } from "@/lib/actions/gradebook-actions";
+import {
+  categoryPresets,
+  presetRows,
+  type CategoryPreset,
+} from "@/lib/school/category-presets";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +24,7 @@ type Row = {
   id?: string;
   name: string;
   weight: string;
+  credits?: number;
 };
 
 function newRow(weight = "0"): Row {
@@ -36,7 +42,7 @@ export function CategoryWeightsForm({
 }: {
   courseId: string;
   termId: string;
-  categories: Array<{ id: string; name: string; weight: number }>;
+  categories: Array<{ id: string; name: string; weight: number; credits: number | null }>;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     saveCategorySetAction,
@@ -51,21 +57,36 @@ export function CategoryWeightsForm({
           id: category.id,
           name: category.name,
           weight: String(category.weight),
+          credits: category.credits ?? undefined,
         }))
       : [newRow("40"), newRow("40"), newRow("20")],
   );
 
-  const total = useMemo(
-    () => rows.reduce((sum, row) => sum + (Number(row.weight) || 0), 0),
+  const presets = useMemo(() => categoryPresets(), []);
+
+  /**
+   * A row without a name is not a category: it is a row the teacher started
+   * and has not finished. It is left out of the total and it does not stop
+   * the form from being saved, which is what used to leave the button greyed
+   * out with the total sitting at a hundred.
+   */
+  const namedRows = useMemo(
+    () => rows.filter((row) => row.name.trim().length > 0),
     [rows],
   );
 
-  const namesValid = rows.every((row) => row.name.trim().length > 0);
-  const weightsValid = rows.every((row) => {
+  const total = useMemo(
+    () => namedRows.reduce((sum, row) => sum + (Number(row.weight) || 0), 0),
+    [namedRows],
+  );
+
+  const weightsValid = namedRows.every((row) => {
     const value = Number(row.weight);
     return Number.isInteger(value) && value >= 0 && value <= 100;
   });
-  const valid = rows.length > 0 && total === 100 && namesValid && weightsValid;
+
+  const valid =
+    namedRows.length > 0 && total === 100 && weightsValid;
 
   function update(key: string, patch: Partial<Row>) {
     setRows((current) =>
@@ -89,6 +110,23 @@ export function CategoryWeightsForm({
     });
   }
 
+  /** Fills the form with a CLA Bridge scheme, ready to save. */
+  function applyPreset(preset: CategoryPreset) {
+    const filled = presetRows(preset);
+    setRows(
+      filled.map((row) => ({
+        key:
+          typeof crypto !== "undefined"
+            ? crypto.randomUUID()
+            : Math.random().toString(36),
+        name: row.name,
+        weight: String(row.weight),
+        credits: row.credits,
+      })),
+    );
+    toast.success(`${preset.label} scheme applied`);
+  }
+
   return (
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="courseId" value={courseId} />
@@ -103,6 +141,11 @@ export function CategoryWeightsForm({
             className="grid grid-cols-[1fr_7rem_auto] items-center gap-2"
           >
             <input type="hidden" name="categoryId" value={row.id ?? ""} />
+            <input
+              type="hidden"
+              name="categoryCredits"
+              value={row.credits ?? ""}
+            />
             <Input
               aria-label={`Category ${index + 1} name`}
               name="categoryName"
@@ -145,7 +188,7 @@ export function CategoryWeightsForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={add}>
             <Plus strokeWidth={1.75} />
             Add category
@@ -163,32 +206,94 @@ export function CategoryWeightsForm({
               Use defaults
             </Button>
           )}
+
+          <PresetPicker presets={presets} onApply={applyPreset} />
         </div>
 
-        <p
-          className={cn(
-            "text-sm tabular-nums",
-            total === 100 ? "text-success" : "text-warning",
-          )}
-        >
-          Total {total}%{" "}
-          {total !== 100 && (
-            <span className="text-muted-foreground">
-              — weights must add up to 100%
-            </span>
-          )}
-        </p>
+        <div className="text-right">
+          <p
+            className={cn(
+              "text-sm tabular-nums",
+              total === 100 ? "text-success" : "text-warning",
+            )}
+          >
+            Total {total}%
+          </p>
+          {!valid ? (
+            <p className="text-xs text-muted-foreground">
+              {namedRows.length === 0
+                ? "Name at least one category."
+                : !weightsValid
+                  ? "Weights must be whole numbers between 0 and 100."
+                  : `Weights must add up to 100% — ${total < 100 ? `${100 - total}% short` : `${total - 100}% over`}.`}
+            </p>
+          ) : null}
+        </div>
       </div>
 
       <Button type="submit" disabled={pending || !valid}>
         {pending ? "Saving…" : "Save weights"}
       </Button>
 
-      {rows.length > 0 && categories.some((category) => category.weight > 0) && (
-        <p className="text-xs text-muted-foreground">
-          Removing a category is refused while it still has grade items.
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground">
+        A row without a name is left out when you save. Removing a category is
+        refused while it still has grade items.
+      </p>
     </form>
+  );
+}
+
+/** The schemes the CLA Bridge knows, as a single control. */
+function PresetPicker({
+  presets,
+  onApply,
+}: {
+  presets: CategoryPreset[];
+  onApply: (preset: CategoryPreset) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen((current) => !current)}
+      >
+        <Sparkles strokeWidth={1.75} />
+        Scheme
+      </Button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute left-0 top-full z-20 mt-1 max-h-72 w-64 overflow-y-auto border border-border bg-card p-1 shadow-md"
+        >
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">
+            CLA Bridge schemes. Each subject keeps its lesson credits.
+          </p>
+          {presets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-sm hover:bg-secondary"
+              onClick={() => {
+                onApply(preset);
+                setOpen(false);
+              }}
+            >
+              <span>{preset.label}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {preset.subjects.length}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

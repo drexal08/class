@@ -38,7 +38,14 @@ type CohortWithCourses = {
   grade: string;
   combination: { id: string; name: string; shortName: string; stream: string | null };
   academicYear: number;
-  courses: Array<{ id: string; name: string; subject: string | null; kind: string; code: string }>;
+  courses: Array<{
+    id: string;
+    name: string;
+    subject: string | null;
+    kind: string;
+    code: string;
+    combinationId: string | null;
+  }>;
 };
 
 type TeacherCourse = {
@@ -55,6 +62,8 @@ type Target = {
   id: string;
   label: string;
   cohortLabel?: string;
+  /** The stream the class teaches, when it is one of a class's streams. */
+  stream?: boolean;
   checked: boolean;
 };
 
@@ -94,6 +103,9 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
               id: course.id,
               label: course.name,
               cohortLabel: cohort.label,
+              // A class of its own teaches one stream: S4 holds MS1, MS2 and
+              // A&H, and the work may be for one of them rather than for all.
+              stream: course.combinationId !== null,
               checked: false,
             })),
           ]),
@@ -284,7 +296,12 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
                               onCheckedChange={() => toggleTarget(target.id)}
                             />
                             <span className="text-sm">
-                              {target.label} {target.type === "course" && <Badge variant="secondary" className="ml-1">Course</Badge>}
+                              {target.label}{" "}
+                              {target.type === "course" && (
+                                <Badge variant="secondary" className="ml-1">
+                                  {target.stream ? "Stream" : "Class"}
+                                </Badge>
+                              )}
                             </span>
                           </label>
                         ))}
@@ -313,7 +330,12 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
                           checked={target.checked}
                           onCheckedChange={() => toggleTarget(target.id)}
                         />
-                        <span className="text-sm">{target.label} <Badge variant="secondary" className="ml-1">Course</Badge></span>
+                        <span className="text-sm">
+                          {target.label}{" "}
+                          <Badge variant="secondary" className="ml-1">
+                            {target.stream ? "Stream" : "Class"}
+                          </Badge>
+                        </span>
                       </label>
                     ))}
                   </CollapsibleContent>

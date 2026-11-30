@@ -24,13 +24,24 @@ export default async function CohortDetailPage({
 
   const readiness = await currentImportReadiness();
 
+  // The streams of the class: S4 holds MS1, MS2 and A&H, and each of them
+  // is a class of its own inside it.
+  const streams = [
+    ...new Set(
+      cohort.courses
+        .map((course: { combination: { name: string } | null }) => course.combination?.name)
+        .filter((name: string | undefined): name is string => Boolean(name)),
+    ),
+  ];
+
   return (
     <div className="container-page py-8">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{cohort.label}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {cohort.grade} · {cohort.combination.name} · {cohort.academicYear}/{cohort.academicYear + 1}
+            {cohort.grade} · {streams.length > 0 ? streams.join(", ") : cohort.combination.name} ·{" "}
+            {cohort.academicYear}/{cohort.academicYear + 1}
             · {cohort.school.name}
           </p>
         </div>
@@ -126,23 +137,30 @@ export default async function CohortDetailPage({
         </section>
 
         <section>
-          <CardTitle className="mb-4">Courses</CardTitle>
+          <CardTitle className="mb-4">Classes</CardTitle>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {cohort.courses.map((course: {
                   id: string;
                   name: string;
                   subject: string | null;
                   kind: string;
+                  combination: { name: string } | null;
                 }) => (
               <Card key={course.id} className="p-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium">{course.name}</p>
                     <p className="text-sm text-muted-foreground">
-                      {course.kind === "HOMEROOM" ? "Homeroom" : course.subject ?? "Subject"}
+                      {course.kind === "HOMEROOM"
+                        ? "The class of the year group"
+                        : course.combination
+                          ? `Stream ${course.combination.name}`
+                          : course.subject ?? "Subject"}
                     </p>
                   </div>
-                  <Badge variant="outline">{course.kind}</Badge>
+                  <Badge variant="outline">
+                    {course.kind === "HOMEROOM" ? "Class" : "Stream"}
+                  </Badge>
                 </div>
               </Card>
             ))}

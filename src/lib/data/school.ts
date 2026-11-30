@@ -187,7 +187,7 @@ export async function getCourseGradebook(
 ): Promise<{
   terms: Array<{ id: string; academicYear: string; name: string; isActive: boolean }>;
     term: { id: string; academicYear: string; name: string; isActive: boolean } | null;
-  categories: Array<{ id: string; name: string; weight: number }>;
+  categories: Array<{ id: string; name: string; weight: number; credits: number | null }>;
   items: Array<{
     id: string;
     title: string;
@@ -218,7 +218,7 @@ export async function getCourseGradebook(
     return {
       terms,
       term: null,
-      categories: [] as Array<{ id: string; name: string; weight: number }>,
+      categories: [] as Array<{ id: string; name: string; weight: number; credits: number | null }>,
       items: [] as GradebookItem[],
       students,
       scores: [] as GradebookScore[],
@@ -230,7 +230,7 @@ export async function getCourseGradebook(
     prisma.gradeCategory.findMany({
       where: { courseId, termId: term.id },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, weight: true },
+      select: { id: true, name: true, weight: true, credits: true },
     }),
     prisma.gradeItem.findMany({
       where: { courseId, termId: term.id },
@@ -288,10 +288,11 @@ export async function getCourseGradebook(
     terms,
     term,
     // Pages need the names; the grading engine only needs id + weight.
-    categories: categories.map((category: { id: string; name: string; weight: number }) => ({
+    categories: categories.map((category: { id: string; name: string; weight: number; credits: number | null }) => ({
       id: category.id,
       name: category.name,
       weight: category.weight,
+      credits: category.credits,
     })),
     items: gradeItems,
     students,
@@ -834,6 +835,14 @@ export type ReportCardCourse = {
   courseName: string;
   accent: string;
   result: TermResult;
+  /** The categories that contributed, with the name and lesson credits. */
+  categories: Array<{
+    categoryId: string;
+    name: string;
+    credits: number | null;
+    average: number;
+    effectiveWeight: number;
+  }>;
   attendance: ReturnType<typeof summariseAttendance>;
   attendanceRate: number | null;
   comment: string | null;
@@ -880,7 +889,7 @@ export async function getStudentReportCard(termId: string) {
     prisma.gradeCategory.findMany({
       where: { courseId: { in: courseIds }, termId },
       orderBy: { name: "asc" },
-      select: { id: true, courseId: true, name: true, weight: true },
+      select: { id: true, courseId: true, name: true, weight: true, credits: true },
     }),
     prisma.gradeItem.findMany({
       where: { courseId: { in: courseIds }, termId },
@@ -949,17 +958,41 @@ export async function getStudentReportCard(termId: string) {
 
     const statuses = attendanceByCourse.get(course.id) ?? [];
 
+    const result = computeTerm(
+      entries,
+      courseCategories.map((category: { id: string; weight: number }) => ({
+        id: category.id,
+        weight: category.weight,
+      })),
+    );
+
+    const categoryById = new Map<
+      string,
+      { id: string; name: string; credits: number | null }
+    >(
+      courseCategories.map(
+        (category: { id: string; name: string; credits: number | null }) => [
+          category.id,
+          category,
+        ],
+      ),
+    );
+
     return {
       courseId: course.id,
       courseName: course.name,
       accent: course.accent,
-      result: computeTerm(
-        entries,
-        courseCategories.map((category: { id: string; weight: number }) => ({
-          id: category.id,
-          weight: category.weight,
-        })),
-      ),
+      result,
+      categories: result.categories.map((category) => {
+        const found = categoryById.get(category.categoryId);
+        return {
+          categoryId: category.categoryId,
+          name: found?.name ?? "Uncategorised",
+          credits: found?.credits ?? null,
+          average: category.average,
+          effectiveWeight: category.effectiveWeight,
+        };
+      }),
       attendance: summariseAttendance(statuses),
       attendanceRate: attendanceRate(statuses),
       comment: commentByCourse.get(course.id) ?? null,
@@ -1115,6 +1148,7 @@ export async function getTeacherSchoolTargets(schoolId: string) {
           subject: true,
           kind: true,
           code: true,
+          combinationId: true,
         },
       },
     },

@@ -1,8 +1,8 @@
 import type { ParsedCohortSheet } from "./workbook-parser";
 
 export type CohortSheetSelection =
-  | { sheet: ParsedCohortSheet; error?: never }
-  | { sheet?: never; error: string };
+  | { sheets: ParsedCohortSheet[]; error?: never }
+  | { sheets?: never; error: string };
 
 export type ImportReadiness = {
   canCreateAccounts: boolean;
@@ -13,12 +13,13 @@ export type ImportReadiness = {
 /**
  * A workbook uploaded from a cohort page belongs to that cohort.
  *
- * The sheet is chosen by label when the workbook carries several sheets, so a
- * school-wide workbook can still be imported from the right cohort page. A
- * single-sheet workbook is accepted whatever its tab is called: the common
- * case is a teacher exporting one class and leaving the default sheet name.
+ * Every sheet that names the cohort is taken, because a class is written as
+ * one sheet per stream — S4 has MS1, MS2 and A&H — and all of them are the
+ * same class. A single-sheet workbook is accepted whatever its tab is
+ * called: the common case is a teacher exporting one class and leaving the
+ * default sheet name.
  */
-export function selectSheetForCohort(
+export function selectSheetsForCohort(
   sheets: ParsedCohortSheet[],
   cohortLabel: string,
 ): CohortSheetSelection {
@@ -27,16 +28,37 @@ export function selectSheetForCohort(
   }
 
   const wanted = cohortLabel.trim().toLocaleLowerCase("en");
-  const exact = sheets.find(
+  const matches = sheets.filter(
     (sheet) => sheet.label.trim().toLocaleLowerCase("en") === wanted,
   );
-  if (exact) return { sheet: exact };
-  if (sheets.length === 1) return { sheet: sheets[0] };
+  if (matches.length > 0) return { sheets: matches };
+  if (sheets.length === 1) return { sheets: [sheets[0]] };
 
   const names = sheets.map((sheet) => `"${sheet.label}"`).join(", ");
   return {
     error: `This workbook has ${sheets.length} student sheets (${names}) and none matches the cohort "${cohortLabel}". Upload a single-cohort workbook, or rename the sheet to match.`,
   };
+}
+
+/**
+ * The sheets of one workbook, grouped by the class they belong to.
+ *
+ * A school writes one sheet per stream — S4 has MS1, MS2 and A&H — and every
+ * one of those sheets names the same class. They are one cohort with three
+ * streams, not three cohorts, so the sheets are grouped by class and the
+ * streams become classes inside it.
+ */
+export function groupSheetsByCohort(
+  sheets: ParsedCohortSheet[],
+): ParsedCohortSheet[][] {
+  const groups = new Map<string, ParsedCohortSheet[]>();
+  for (const sheet of sheets) {
+    const key = `${sheet.label.trim().toLocaleLowerCase("en")}\u0000${sheet.academicYear.startYear}`;
+    const group = groups.get(key);
+    if (group) group.push(sheet);
+    else groups.set(key, [sheet]);
+  }
+  return [...groups.values()];
 }
 
 /**

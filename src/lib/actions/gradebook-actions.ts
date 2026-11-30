@@ -140,14 +140,18 @@ export async function saveCategorySetAction(
     const ids = formData.getAll("categoryId").map(String);
     const names = formData.getAll("categoryName").map(String);
     const weights = formData.getAll("categoryWeight").map(String);
+    const credits = formData.getAll("categoryCredits").map(String);
 
+    // A row without a name is a row the teacher started and did not finish.
+    // It is left out, so it cannot stop the form from being saved.
     const rows = names
       .map((name, index) => ({
         id: ids[index] ?? "",
         name,
         weight: weights[index] ?? "0",
+        credits: credits[index] ?? "",
       }))
-      .filter((row) => row.name.trim().length > 0 || row.id.length > 0);
+      .filter((row) => row.name.trim().length > 0);
 
     const parsed = saveCategoriesSchema.safeParse({
       courseId: formData.get("courseId"),
@@ -198,7 +202,11 @@ export async function saveCategorySetAction(
         if (category.id) {
           await tx.gradeCategory.update({
             where: { id: category.id },
-            data: { name: category.name, weight: category.weight },
+            data: {
+              name: category.name,
+              weight: category.weight,
+              credits: category.credits ?? null,
+            },
           });
         } else {
           await tx.gradeCategory.create({
@@ -207,6 +215,7 @@ export async function saveCategorySetAction(
               termId,
               name: category.name,
               weight: category.weight,
+              credits: category.credits ?? null,
             },
           });
         }

@@ -1,0 +1,527 @@
+import "server-only";
+
+import { prisma } from "@/lib/prisma";
+import { LEVELS, subjectsFor, type Level } from "@/lib/bridge/combinations";
+import {
+  buildReportCard,
+  columnForCategory,
+  gradeFor,
+  isPublished,
+  readReportCardSettings,
+  REPORT_COLUMNS,
+  subjectAverage,
+  type ReportCard,
+  type ReportCardSettings,
+  type ReportSubject,
+} from "@/lib/school/report-card";
+
+/**
+ * The report card, read from the gradebook.
+ *
+ * A report card is a class seen from the student's side: one row per subject,
+ * six assessment columns per row, the credits the subject carries and the
+ * teacher who owns the class. The columns are the gradebook's categories, so
+ * a mark entered in the gradebook appears on the printed sheet as soon as it
+ * is saved.
+ */
+
+type SubjectReference = {
+  /** The subjects the CLA Bridge treats as core for this student. */
+  core: Set<string>;
+  /** The credits each subject carries in the CLA Bridge. */
+  credits: Map<string, number>;
+};
+
+const EMPTY_REFERENCE: SubjectReference = { core: new Set(), credits: new Map() };
+
+/**
+ * The shapes the Prisma client hands back.
+ *
+ * The client is reached through a lazy proxy, so the rows arrive untyped. Each
+ * read below names the shape it expects instead of trusting the proxy.
+ */
+type StudentCourseRow = {
+  course: { id: string; schoolId: string | null; cohortId: string | null };
+};
+
+type StudentCourseIdRow = { courseId: string; userId: string };
+
+type RosterRow = {
+  user: {
+    id: string;
+    displayName: string | null;
+    email: string;
+    studentCode: string | null;
+    nameAsImported: string | null;
+  };
+};
+
+type MembershipRow = { cohort: { id: string; schoolId: string } };
+
+type TermRow = {
+  id: string;
+  name: string;
+  academicYear: string;
+  isActive: boolean;
+};
+
+/**
+ * The bridge reference for a student: their combination decides which
+ * subjects are core and how many credits each one carries.
+ */
+async function subjectReferenceFor(userId: string): Promise<SubjectReference> {
+  const estimate = await prisma.bridgeEstimate.findFirst({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    select: { level: true, combinationCode: true },
+  });
+  if (!estimate) return EMPTY_REFERENCE;
+
+  const level = estimate.level.toLowerCase() as Level;
+  const combos = LEVELS[level]?.combos ?? [];
+  const combo = combos.find((entry) => entry.code === estimate.combinationCode);
+  if (!combo) return EMPTY_REFERENCE;
+
+  const credits = new Map<string, number>();
+  for (const subject of subjectsFor(level, combo)) {
+    credits.set(subject.name.toLowerCase(), subject.weight);
+  }
+  return {
+    core: new Set(combo.cores.map((name) => name.toLowerCase())),
+    credits,
+  };
+}
+
+/** The school a student's report card belongs to. */
+export async function schoolIdForStudent(studentId: string): Promise<string | null> {
+  const member = await prisma.cohortMember.findFirst({
+    where: { userId: studentId, cohort: { archivedAt: null } },
+    select: { cohort: { select: { schoolId: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (member) return member.cohort.schoolId;
+
+  const course = await prisma.course.findFirst({
+    where: { enrollments: { some: { userId: studentId } }, schoolId: { not: null } },
+    select: { schoolId: true },
+  });
+  return course?.schoolId ?? null;
+}
+
+type CourseMarks = {
+  id: string;
+  name: string;
+  teacher: string;
+  /** The student's points in each column. */
+  columns: Record<string, number | null>;
+  /** The class average points in each column. */
+  classColumns: Record<string, number | null>;
+};
+
+/**
+ * The marks of one student in one course, column by column.
+ *
+ * A column is a gradebook category: the points a student scored in that
+ * category, scaled to the column's maximum. The class average is the mean of
+ * what every student scored in the same category.
+ */
+async function courseMarksFor(
+  courseId: string,
+  studentId: string,
+): Promise<CourseMarks | null> {
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: {
+      id: true,
+      name: true,
+      teacher: { select: { displayName: true, email: true, nameAsImported: true } },
+      gradeCategories: {
+        select: {
+          id: true,
+          name: true,
+          items: {
+            select: {
+              id: true,
+              maximum: true,
+              scores: { select: { studentId: true, score: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!course) return null;
+
+  const columns: Record<string, number | null> = {};
+  const classColumns: Record<string, number | null> = {};
+
+  for (const column of REPORT_COLUMNS) {
+    columns[column.key] = null;
+    classColumns[column.key] = null;
+  }
+
+  for (const category of course.gradeCategories) {
+    const key = columnForCategory(category.name);
+    if (!key) continue;
+    const column = REPORT_COLUMNS.find((entry) => entry.key === key)!;
+
+    let possible = 0;
+    let earned = 0;
+    const perStudent = new Map<string, { earned: number; possible: number }>();
+
+    for (const item of category.items) {
+      const maximum = Number(item.maximum);
+      if (!Number.isFinite(maximum) || maximum <= 0) continue;
+      for (const score of item.scores) {
+        if (score.score === null) continue;
+        const value = Number(score.score);
+        if (!Number.isFinite(value)) continue;
+        const bucket = perStudent.get(score.studentId) ?? { earned: 0, possible: 0 };
+        bucket.earned += value;
+        bucket.possible += maximum;
+        perStudent.set(score.studentId, bucket);
+      }
+      possible += maximum;
+    }
+
+    const own = perStudent.get(studentId);
+    if (own && own.possible > 0) {
+      columns[key] = Math.round((own.earned / own.possible) * column.max);
+    }
+
+    const ratios = [...perStudent.values()]
+      .filter((entry) => entry.possible > 0)
+      .map((entry) => entry.earned / entry.possible);
+    if (ratios.length > 0) {
+      const mean = ratios.reduce((sum, value) => sum + value, 0) / ratios.length;
+      classColumns[key] = Math.round(mean * column.max);
+    }
+    void possible;
+  }
+
+  return {
+    id: course.id,
+    name: course.name,
+    teacher:
+      course.teacher.displayName ??
+      course.teacher.nameAsImported ??
+      course.teacher.email,
+    columns,
+    classColumns,
+  };
+}
+
+/** The settings of a school, with the school name as the default. */
+export async function getReportCardSettings(schoolId: string) {
+  const school = await prisma.school.findUnique({
+    where: { id: schoolId },
+    select: { name: true, reportCardSettings: true },
+  });
+  const settings = readReportCardSettings(school?.reportCardSettings);
+  const withName = {
+    ...settings,
+    schoolName: settings.schoolName || school?.name || "",
+  };
+  return withImages(withName, schoolId);
+}
+
+/**
+ * The uploaded images, as links the application serves.
+ *
+ * The bucket is private, so the sheet points at the route that checks the
+ * reader and hands back a signed link. A school that hosts its logos
+ * elsewhere can still paste a URL.
+ */
+function withImages(
+  settings: ReportCardSettings,
+  schoolId: string,
+): ReportCardSettings {
+  const link = (key: string | null): string | null =>
+    key
+      ? `/api/admin/report-card/image?key=${encodeURIComponent(key)}&schoolId=${encodeURIComponent(schoolId)}`
+      : null;
+  return {
+    ...settings,
+    crestUrl: settings.crestUrl ?? link(settings.crestKey),
+    emblemUrl: settings.emblemUrl ?? link(settings.emblemKey),
+    stampUrl: settings.stampUrl ?? link(settings.stampKey),
+  };
+}
+
+/** One student's report card for one term. */
+export async function buildStudentReportCard(
+  studentId: string,
+  termId: string,
+  options: { preview?: boolean } = {},
+): Promise<ReportCard | null> {
+  const term = await prisma.term.findUnique({
+    where: { id: termId },
+    select: {
+      id: true,
+      name: true,
+      academicYear: true,
+      startsOn: true,
+      endsOn: true,
+      schoolId: true,
+    },
+  });
+  if (!term) return null;
+
+  const student = await prisma.user.findUnique({
+    where: { id: studentId },
+    select: { id: true, displayName: true, email: true, studentCode: true, nameAsImported: true },
+  });
+  if (!student) return null;
+
+  const enrollments = (await prisma.enrollment.findMany({
+    where: { userId: studentId, role: "STUDENT", active: true, course: { archived: false } },
+    select: { course: { select: { id: true, schoolId: true, cohortId: true } } },
+  })) as StudentCourseRow[];
+
+  const reference = await subjectReferenceFor(studentId);
+  const schoolId = term.schoolId ?? (await schoolIdForStudent(studentId));
+
+  const subjects: ReportSubject[] = [];
+  for (const enrollment of enrollments) {
+    const courseId = enrollment.course.id;
+    const marks = await courseMarksFor(courseId, studentId);
+    if (!marks) continue;
+
+    const key = marks.name.trim().toLowerCase();
+    const credits = reference.credits.get(key) ?? 1;
+    const group = reference.core.has(key) ? "Core subjects" : "Subsidiary";
+    const classAverage = subjectAverage(marks.classColumns);
+
+    subjects.push({
+      name: marks.name,
+      group,
+      columns: marks.columns,
+      credits,
+      teacher: marks.teacher,
+      classAverage,
+    });
+  }
+
+  const cohort = await prisma.cohortMember.findFirst({
+    where: { userId: studentId, status: "ACTIVE", cohort: { archivedAt: null } },
+    select: { cohort: { select: { id: true, label: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const settings = schoolId
+    ? await getReportCardSettings(schoolId)
+    : readReportCardSettings(null);
+
+  const card = buildReportCard({
+    settings,
+    student: {
+      name: student.displayName ?? student.nameAsImported ?? student.email,
+      registrationNumber: student.studentCode ?? "—",
+      className: cohort?.cohort.label ?? "—",
+      year: `${term.academicYear} - ${term.name.toUpperCase()}`,
+    },
+    term: {
+      name: term.name,
+      academicYear: term.academicYear,
+      label: `${term.academicYear} - ${term.name.toUpperCase()}`,
+    },
+    subjects,
+    // The official card carries no notice. Only the CLA Bridge preview says
+    // that it is a reference copy.
+    showDraftNotice: options.preview === true,
+  });
+
+  const ranked = await rankInClass(studentId, term.id);
+  return {
+    ...card,
+    totals: {
+      ...card.totals,
+      position: ranked.position,
+    },
+  };
+}
+
+/**
+ * Where the student stands in the class.
+ *
+ * The position is the rank by total score among the students of the same
+ * courses, out of the students who have marks at all.
+ */
+async function rankInClass(
+  studentId: string,
+  termId: string,
+): Promise<{ position: string | null }> {
+  const enrollments = (await prisma.enrollment.findMany({
+    where: { role: "STUDENT", active: true, course: { archived: false } },
+    select: { courseId: true, userId: true },
+  })) as StudentCourseIdRow[];
+  const courseIds = [...new Set(enrollments.map((entry) => entry.courseId))];
+  if (courseIds.length === 0) return { position: null };
+
+  const students = [...new Set(enrollments.map((entry) => entry.userId))];
+  const scores = await prisma.gradeScore.findMany({
+    where: {
+      studentId: { in: students },
+      gradeItem: { courseId: { in: courseIds }, termId },
+    },
+    select: {
+      studentId: true,
+      score: true,
+      gradeItem: { select: { maximum: true } },
+    },
+  });
+
+  const totals = new Map<string, number>();
+  for (const score of scores) {
+    if (score.score === null) continue;
+    const value = Number(score.score);
+    const maximum = Number(score.gradeItem.maximum);
+    if (!Number.isFinite(value) || !Number.isFinite(maximum) || maximum <= 0) continue;
+    totals.set(
+      score.studentId,
+      (totals.get(score.studentId) ?? 0) + value / maximum,
+    );
+  }
+
+  const own = totals.get(studentId);
+  if (own === undefined) return { position: null };
+
+  const ranked = [...totals.entries()].sort((left, right) => right[1] - left[1]);
+  const position = ranked.findIndex(([id]) => id === studentId) + 1;
+  return { position: `${position}/${ranked.length}` };
+}
+
+/** The students of a school, for printing a whole class at once. */
+export async function listReportStudents(
+  schoolId: string,
+  options: { cohortId?: string } = {},
+): Promise<Array<{ id: string; name: string; code: string | null }>> {
+  const members = (await prisma.cohortMember.findMany({
+    where: {
+      cohort: { schoolId, archivedAt: null },
+      ...(options.cohortId ? { cohortId: options.cohortId } : {}),
+    },
+    select: {
+      user: {
+        select: { id: true, displayName: true, email: true, studentCode: true, nameAsImported: true },
+      },
+    },
+    distinct: ["userId"],
+    orderBy: { user: { displayName: "asc" } },
+  })) as RosterRow[];
+
+  return members.map((member) => ({
+    id: member.user.id,
+    name: member.user.displayName ?? member.user.nameAsImported ?? member.user.email,
+    code: member.user.studentCode,
+  }));
+}
+
+/**
+ * The report cards a student may open.
+ *
+ * A card is open only when the school published it for the student's cohort
+ * and term. Everything else stays closed, so a student never sees a card the
+ * school has not finished with.
+ */
+export async function listPublishedReportCards(
+  studentId: string,
+): Promise<Array<{ id: string; name: string; academicYear: string; isActive: boolean }>> {
+  const memberships = (await prisma.cohortMember.findMany({
+    where: { userId: studentId, status: "ACTIVE", cohort: { archivedAt: null } },
+    select: { cohort: { select: { id: true, schoolId: true } } },
+  })) as MembershipRow[];
+  if (memberships.length === 0) return [];
+
+  const schoolIds = [...new Set(memberships.map((entry) => entry.cohort.schoolId))];
+  const schools = await prisma.school.findMany({
+    where: { id: { in: schoolIds } },
+    select: { id: true, reportCardSettings: true },
+  });
+
+  const open = new Map<string, string>();
+  for (const school of schools) {
+    const settings = readReportCardSettings(school.reportCardSettings);
+    for (const entry of settings.published) {
+      open.set(`${entry.cohortId}:${entry.termId}`, school.id);
+    }
+  }
+
+  const cohortIds = memberships.map((entry) => entry.cohort.id);
+  if (open.size === 0) return [];
+
+  const terms = (await prisma.term.findMany({
+    where: { id: { in: [...open.keys()].map((key) => key.split(":")[1]) } },
+    orderBy: [{ startsOn: "desc" }],
+    select: { id: true, name: true, academicYear: true, isActive: true },
+  })) as TermRow[];
+
+  return terms
+    .filter((term) =>
+      cohortIds.some((cohortId) => open.has(`${cohortId}:${term.id}`)),
+    )
+    .map((term) => ({
+      id: term.id,
+      name: term.name,
+      academicYear: term.academicYear,
+      isActive: term.isActive,
+    }));
+}
+
+/** Whether one report card is open to its student. */
+export async function reportCardIsPublished(
+  studentId: string,
+  termId: string,
+): Promise<boolean> {
+  const memberships = (await prisma.cohortMember.findMany({
+    where: { userId: studentId, status: "ACTIVE", cohort: { archivedAt: null } },
+    select: { cohort: { select: { id: true, schoolId: true } } },
+  })) as MembershipRow[];
+  if (memberships.length === 0) return false;
+
+  const schoolIds = [...new Set(memberships.map((entry) => entry.cohort.schoolId))];
+  const schools = (await prisma.school.findMany({
+    where: { id: { in: schoolIds } },
+    select: { id: true, reportCardSettings: true },
+  })) as Array<{ id: string; reportCardSettings: unknown }>;
+
+  return memberships.some((membership) => {
+    const settings = readReportCardSettings(
+      schools.find((school) => school.id === membership.cohort.schoolId)
+        ?.reportCardSettings,
+    );
+    return isPublished(settings, membership.cohort.id, termId);
+  });
+}
+
+/**
+ * Whether a person may open a report card that the school has not published.
+ *
+ * The students see their card only once the school opens it. The teachers of
+ * the school — and the platform superuser — may open any card, because they
+ * are the ones entering the marks.
+ */
+export async function canViewUnpublishedReportCard(
+  userId: string,
+  termId: string,
+): Promise<boolean> {
+  const term = await prisma.term.findUnique({
+    where: { id: termId },
+    select: { schoolId: true },
+  });
+  if (!term?.schoolId) return false;
+
+  const member = await prisma.schoolMember.findFirst({
+    where: { userId, schoolId: term.schoolId, status: "ACTIVE" },
+    select: { id: true },
+  });
+  if (member) return true;
+
+  const teacher = await prisma.course.findFirst({
+    where: { schoolId: term.schoolId, teacherId: userId, archived: false },
+    select: { id: true },
+  });
+  return Boolean(teacher);
+}
+
+export { gradeFor };

@@ -98,6 +98,13 @@ export const categoryInputSchema = z.object({
     .int("Weights are whole percentages")
     .min(0, "Weights cannot be negative")
     .max(100, "A weight cannot exceed 100%"),
+  /** Lesson credits, as the CLA Bridge scheme counts them. */
+  credits: z.coerce
+    .number()
+    .int("Credits are whole numbers")
+    .min(0, "Credits cannot be negative")
+    .max(100, "That is too many credits")
+    .optional(),
 });
 
 export const saveCategoriesSchema = z

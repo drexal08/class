@@ -2,18 +2,26 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { ParsedCohortSheet } from "./workbook-parser";
-import { importReadiness, selectSheetForCohort } from "./import-target";
+import {
+  groupSheetsByCohort,
+  importReadiness,
+  selectSheetsForCohort,
+} from "./import-target";
 
-function sheet(label: string): ParsedCohortSheet {
+function sheet(
+  label: string,
+  combination = "Sciences",
+  startYear = 2026,
+): ParsedCohortSheet {
   return {
-    sheetName: label,
+    sheetName: `${label} ${combination}`,
     label,
     schoolName: null,
     grade: "S4",
     rawGrade: "S4",
-    combination: "Sciences",
-    normalizedCombination: "sciences",
-    academicYear: { startYear: 2026, label: "2026/2027" },
+    combination,
+    normalizedCombination: combination.toLowerCase(),
+    academicYear: { startYear, label: `${startYear}/${startYear + 1}` },
     metadataSources: {},
     headerRow: 5,
     headers: {},
@@ -21,23 +29,63 @@ function sheet(label: string): ParsedCohortSheet {
   };
 }
 
-describe("selecting a cohort sheet", () => {
-  it("prefers the sheet whose label matches the cohort", () => {
-    const selection = selectSheetForCohort(
-      [sheet("S4 MS1"), sheet("S4 MS2")],
-      "s4 ms2",
+describe("grouping the sheets of a workbook", () => {
+  it("keeps the streams of one class together", () => {
+    const groups = groupSheetsByCohort([
+      sheet("S4", "MS1"),
+      sheet("S4", "MS2"),
+      sheet("S4", "A&H"),
+      sheet("S5", "MS1"),
+    ]);
+    assert.equal(groups.length, 2);
+    assert.deepEqual(
+      groups[0]?.map((entry) => entry.combination),
+      ["MS1", "MS2", "A&H"],
     );
-    assert.equal(selection.sheet?.label, "S4 MS2");
+    assert.deepEqual(
+      groups[1]?.map((entry) => entry.combination),
+      ["MS1"],
+    );
+  });
+
+  it("keeps two classes of the same name in different years apart", () => {
+    const groups = groupSheetsByCohort([
+      sheet("S4", "MS1", 2025),
+      sheet("S4", "MS2", 2026),
+    ]);
+    assert.equal(groups.length, 2);
+  });
+
+  it("does not mind how the class is written", () => {
+    const groups = groupSheetsByCohort([
+      sheet("s4", "MS1"),
+      sheet(" S4 ", "MS2"),
+    ]);
+    assert.equal(groups.length, 1);
+  });
+});
+
+describe("selecting the sheets of a cohort", () => {
+  it("takes every sheet that names the cohort", () => {
+    const selection = selectSheetsForCohort(
+      [sheet("S4", "MS1"), sheet("S4", "MS2"), sheet("S5", "MS1")],
+      "s4",
+    );
+    assert.deepEqual(
+      selection.sheets?.map((entry) => entry.combination),
+      ["MS1", "MS2"],
+    );
     assert.equal(selection.error, undefined);
   });
 
   it("accepts a single sheet even when the tab is named differently", () => {
-    const selection = selectSheetForCohort([sheet("Sheet1")], "S4 MS2");
-    assert.equal(selection.sheet?.label, "Sheet1");
+    const selection = selectSheetsForCohort([sheet("Sheet1")], "S4 MS2");
+    assert.equal(selection.sheets?.length, 1);
+    assert.equal(selection.sheets?.[0]?.label, "Sheet1");
   });
 
   it("explains a multi-sheet workbook that matches nothing", () => {
-    const selection = selectSheetForCohort(
+    const selection = selectSheetsForCohort(
       [sheet("S4 MS1"), sheet("S4 MS2")],
       "S5 MCB",
     );
@@ -46,7 +94,7 @@ describe("selecting a cohort sheet", () => {
   });
 
   it("rejects a workbook with no student sheets", () => {
-    const selection = selectSheetForCohort([], "S4 MS2");
+    const selection = selectSheetsForCohort([], "S4 MS2");
     assert.match(selection.error ?? "", /no student sheets/i);
   });
 });

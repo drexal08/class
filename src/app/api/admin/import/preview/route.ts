@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCohortManager, requireSchoolAdmin } from "@/lib/sdms/access";
 import { computeSheetDiff } from "@/lib/sdms/import-diff";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
-import { selectSheetForCohort } from "@/lib/sdms/import-target";
+import { selectSheetsForCohort, groupSheetsByCohort } from "@/lib/sdms/import-target";
 import { studentAuthEmail } from "@/lib/sdms/import-normalization";
 import { localStudentEmail } from "@/lib/sdms/local-identity";
 import { sdmsSecret } from "@/lib/sdms/secret";
@@ -111,14 +111,14 @@ async function readWorkbook(
 
   let sheets = parsed.sheets;
   if (cohortLabel) {
-    const selection = selectSheetForCohort(parsed.sheets, cohortLabel);
-    if (selection.error || !selection.sheet) {
+    const selection = selectSheetsForCohort(parsed.sheets, cohortLabel);
+    if (selection.error || !selection.sheets) {
       return {
         ok: false,
         error: selection.error ?? "The workbook has no usable sheet.",
       };
     }
-    sheets = [selection.sheet];
+    sheets = selection.sheets;
   }
 
   if (sheets.length === 0) {
@@ -201,8 +201,16 @@ async function computeDiffs(
       ? (code: string) => studentAuthEmail(code, domain)
       : (code: string) => localStudentEmail(code);
   const diffs = [];
-  for (const sheet of sheets) {
-    diffs.push(await computeSheetDiff(schoolId, sheet, emailFor));
+  // A class is written as one sheet per stream, so the students of the whole
+  // class are known before the sheets are compared: a student who moved to
+  // another stream is not a student who left the class.
+  for (const group of groupSheetsByCohort(sheets)) {
+    const classCodes = new Set(
+      group.flatMap((sheet) => sheet.students.map((student) => student.code)),
+    );
+    for (const sheet of group) {
+      diffs.push(await computeSheetDiff(schoolId, sheet, emailFor, classCodes));
+    }
   }
   return { readiness, diffs };
 }

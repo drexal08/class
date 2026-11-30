@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { FileText } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { GradeBand } from "@/lib/bridge/grade-bands";
@@ -73,6 +76,13 @@ export function EstimateReport({
           <span className="mt-1 text-xs text-muted-foreground">
             {earned.toFixed(0)} / {maxPoints * 100} weighted marks
           </span>
+          <Link
+            href="/bridge/report-card"
+            className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            <FileText className="size-3.5" strokeWidth={1.75} aria-hidden />
+            Peek at my report card
+          </Link>
         </div>
       </div>
 

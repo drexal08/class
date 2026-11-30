@@ -100,13 +100,21 @@ function CourseReport({ course, termName }: { course: CourseReport; termName: st
         </p>
       </div>
 
-      {course.result.categories.length > 0 && (
+      {course.categories.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2 text-xs">
-          {course.result.categories.map((category) => (
+          {course.categories.map((category) => (
             <li
               key={category.categoryId}
               className="rounded-full border border-border bg-secondary px-2.5 py-1"
             >
+              <span className="font-medium">{category.name}</span>
+              {category.credits !== null ? (
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {category.credits} credits
+                </span>
+              ) : null}
+              {" · "}
               {round(category.average)}% ·{" "}
               <span className="text-muted-foreground">
                 {round(category.effectiveWeight)}% weight

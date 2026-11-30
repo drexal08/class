@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarRange,
+  FileText,
   GraduationCap,
   RotateCcw,
   Settings,
@@ -19,18 +20,21 @@ import { CohortsTab } from "@/components/school/admin-console/cohorts-tab";
 import { DisputesTab } from "@/components/school/admin-console/disputes-tab";
 import { ImportsTab } from "@/components/school/admin-console/imports-tab";
 import { PromotionTab } from "@/components/school/admin-console/promotion-tab";
+import { ReportCardsTab } from "@/components/school/admin-console/report-cards-tab";
 import { SettingsTab } from "@/components/school/admin-console/settings-tab";
 import { TeachersTab } from "@/components/school/admin-console/teachers-tab";
 import { TermsTab } from "@/components/school/admin-console/terms-tab";
 import type {
   AdminTab,
   Cohort,
+  Combination,
   DisputeRecord,
   Member,
   School,
   TermRecord,
 } from "@/components/school/admin-console/types";
 import type { ImportReadiness } from "@/lib/sdms/import-target";
+import type { ReportCardSettings } from "@/lib/school/report-card";
 
 const TABS: {
   value: AdminTab;
@@ -81,6 +85,12 @@ const TABS: {
     description: "Promote cohorts to next academic year",
   },
   {
+    value: "report-cards",
+    label: "Report Cards",
+    icon: <FileText className="size-4" />,
+    description: "The printed report card: template, preview and bulk printing",
+  },
+  {
     value: "settings",
     label: "Settings",
     icon: <Settings className="size-4" />,
@@ -95,6 +105,12 @@ export interface SchoolAdminLayoutProps {
   importReadiness: ImportReadiness;
   terms: TermRecord[];
   disputes: DisputeRecord[];
+  /** The printed report card of this school. */
+  reportSettings: ReportCardSettings;
+  /** The students whose cards can be printed. */
+  reportStudents: Array<{ id: string; name: string; code: string | null }>;
+  /** The school's academic streams, for the promotion form. */
+  combinations: Combination[];
 }
 
 export function SchoolAdminLayout({
@@ -104,6 +120,9 @@ export function SchoolAdminLayout({
   importReadiness,
   terms,
   disputes,
+  reportSettings,
+  reportStudents,
+  combinations,
 }: SchoolAdminLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const router = useRouter();
@@ -141,13 +160,6 @@ export function SchoolAdminLayout({
         onSelect={(value) => goToTab(value as AdminTab)}
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        footer={
-          <div className="text-center text-xs text-muted-foreground">
-            {cohorts.length} cohort{cohorts.length !== 1 ? "s" : ""} &bull;{" "}
-            {members.filter((member) => member.status === "ACTIVE").length} active
-            teachers
-          </div>
-        }
       />
 
       <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
@@ -185,7 +197,21 @@ export function SchoolAdminLayout({
               <CodesTab schoolCode={school.joinCodes[0]?.code ?? null} cohorts={cohorts} />
             )}
             {activeTab === "terms" && <TermsTab schoolId={school.id} terms={terms} />}
-            {activeTab === "promotion" && <PromotionTab cohorts={cohorts} />}
+            {activeTab === "promotion" && (
+              <PromotionTab cohorts={cohorts} combinations={combinations} />
+            )}
+            {activeTab === "report-cards" && (
+              <ReportCardsTab
+                schoolId={school.id}
+                settings={reportSettings}
+                terms={terms}
+                students={reportStudents}
+                cohorts={cohorts.map((cohort) => ({
+                  id: cohort.id,
+                  label: cohort.label,
+                }))}
+              />
+            )}
             {activeTab === "settings" && <SettingsTab school={school} />}
           </div>
         </div>

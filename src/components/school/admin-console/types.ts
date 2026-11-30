@@ -13,7 +13,8 @@ export type AdminTab =
   | "codes"
   | "terms"
   | "settings"
-  | "promotion";
+  | "promotion"
+  | "report-cards";
 
 export interface School {
   id: string;
@@ -29,10 +30,18 @@ export interface Cohort {
   id: string;
   label: string;
   grade: string;
-  combination: { name: string };
+  combination: { id: string; name: string };
   academicYear: number;
   _count: { members: number; courses: number };
   joinCodes: Array<{ code: string }>;
+}
+
+/** One of the school's academic streams. */
+export interface Combination {
+  id: string;
+  name: string;
+  shortName: string;
+  stream: string | null;
 }
 
 export interface Member {

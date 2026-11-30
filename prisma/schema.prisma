@@ -205,6 +205,10 @@ model School {
   /// Existing schools require approval; the flag makes the policy explicit and
   /// leaves room for a future open-join school without changing this schema.
   requiresApproval Boolean @default(true)
+  /// [+] The school's report card template: contact details, logos, the
+  /// grading scale and the notes printed under the table. Null means the
+  /// defaults are used.
+  reportCardSettings Json?
   createdAt   DateTime  @default(now())
 
   members          SchoolMember[]
@@ -291,6 +295,8 @@ model Combination {
   school      School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   cohorts     Cohort[]
   aliasRows   CombinationAlias[]
+  /// The classes that teach this stream.
+  courses     Course[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -609,6 +615,10 @@ model Course {
   school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   cohort Cohort? @relation(fields: [cohortId], references: [id], onDelete: Restrict)
   homeroomForCohort Cohort? @relation("CohortHomeroom")
+  /// The academic stream this class teaches. A cohort holds one class per
+  /// stream, so the teacher can set work for the students who study it.
+  combinationId String?
+  combination   Combination? @relation(fields: [combinationId], references: [id], onDelete: Restrict)
 
   joinCodes     JoinCode[]
   enrollments   Enrollment[]
@@ -630,6 +640,7 @@ model Course {
   @@index([schoolId])
   @@index([cohortId])
   @@unique([cohortId, subject, kind])
+  @@index([combinationId])
 }
 
 model Enrollment {
@@ -983,6 +994,10 @@ model GradeCategory {
   termId   String
   name     String
   weight   Int
+  /// [+] Lesson credits, as the CLA Bridge scheme counts them (a core subject
+  /// is 7, a subsidiary 3). Nullable: a category a teacher wrote by hand has
+  /// no credits. The report card shows them when they are there.
+  credits  Int?
 
   course Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
   term   Term        @relation(fields: [termId], references: [id], onDelete: Cascade)

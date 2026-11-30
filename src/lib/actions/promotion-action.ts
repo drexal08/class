@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { runAction } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { requireCohortManager } from "@/lib/sdms/access";
@@ -17,6 +18,29 @@ const promoteCohortSchema = z.object({
   destinationCombinationId: z.string().min(1),
   retainHomeroomTeacher: z.coerce.boolean().default(false),
 });
+
+type PromotedMember = {
+  id: string;
+  userId: string;
+  status: string;
+  claimedAt: Date | null;
+  mustChangePassword: boolean;
+  lastSignInAt: Date | null;
+};
+
+/**
+ * The students the teacher chose to promote.
+ *
+ * A roster may name the same student twice — a repeated row in the workbook,
+ * or a student who already sits in the destination — so the selection is
+ * reduced to one row per member before anything is written. Promoting
+ * everyone is not the only answer: a class moves on with the students who
+ * passed, and the rest stay where they are.
+ */
+function selectedMemberIds(formData: FormData): string[] {
+  const ids = formData.getAll("memberId").map(String);
+  return [...new Set(ids.filter((id) => id.length > 0))];
+}
 
 export async function promoteCohortAction(
   _prev: ActionState,
@@ -62,6 +86,43 @@ export async function promoteCohortAction(
     if (!sourceCohort) return { error: "Source cohort not found" };
     if (sourceCohort.schoolId !== actor.cohort.schoolId) return { error: "Cohort not in your school" };
 
+    // The destination combination has to be one of this school's streams: the
+    // cohort points at it, so a name typed into the form would not resolve.
+    const combination = await prisma.combination.findFirst({
+      where: { id: destinationCombinationId, schoolId: sourceCohort.schoolId },
+      select: { id: true },
+    });
+    if (!combination) {
+      return { error: "Choose one of the school's combinations for the new cohort" };
+    }
+
+    // The students who move. The selection is matched against the roster, so
+    // a repeated or stale row cannot promote a student twice or promote
+    // somebody who has already left.
+    const wantedIds = selectedMemberIds(formData);
+    if (wantedIds.length === 0) {
+      return { error: "Choose at least one student to promote" };
+    }
+
+    const roster = (await prisma.cohortMember.findMany({
+      where: { cohortId: sourceCohortId, status: "ACTIVE", user: { role: "STUDENT" } },
+      select: {
+        id: true,
+        userId: true,
+        status: true,
+        claimedAt: true,
+        mustChangePassword: true,
+        lastSignInAt: true,
+      },
+    })) as PromotedMember[];
+
+    const wanted = new Set(wantedIds);
+    const activeMembers = roster.filter((member) => wanted.has(member.id));
+    if (activeMembers.length === 0) {
+      return { error: "None of the chosen students are still on this cohort" };
+    }
+    const stayingBehind = roster.length - activeMembers.length;
+
     // Check if destination cohort already exists (idempotency)
     let destCohort = await prisma.cohort.findUnique({
       where: {
@@ -78,12 +139,17 @@ export async function promoteCohortAction(
       },
     });
 
-    const homeroomTeacherId = retainHomeroomTeacher && sourceCohort.homeroomCourseId
-      ? await prisma.course.findUnique({ where: { id: sourceCohort.homeroomCourseId }, select: { teacherId: true } })
-        .then((c: { teacherId: string } | null) => c?.teacherId ?? null)
-      : null;
+    // The homeroom teacher is carried across only when the admin asks for it.
+    let homeroomTeacherId: string | null = null;
+    if (retainHomeroomTeacher && sourceCohort.homeroomCourseId) {
+      const sourceHomeroom = (await prisma.course.findUnique({
+        where: { id: sourceCohort.homeroomCourseId },
+        select: { teacherId: true },
+      })) as { teacherId: string } | null;
+      homeroomTeacherId = sourceHomeroom?.teacherId ?? null;
+    }
 
-    await prisma.$transaction(async (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => {
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       // Create or reuse destination cohort
       if (!destCohort) {
         // Create cohort join code
@@ -162,12 +228,9 @@ export async function promoteCohortAction(
         }
       }
 
-      // Copy active memberships idempotently
-      const activeMembers = await tx.cohortMember.findMany({
-        where: { cohortId: sourceCohortId, status: "ACTIVE" },
-        select: { userId: true, status: true, claimedAt: true, mustChangePassword: true, lastSignInAt: true },
-      });
-
+      // Copy the chosen memberships. A student who is already in the
+      // destination is taken back rather than duplicated, so a repeated
+      // promotion still leaves one row per student.
       for (const member of activeMembers) {
         const existing = await tx.cohortMember.findUnique({
           where: { cohortId_userId: { cohortId: destCohort!.id, userId: member.userId } },
@@ -194,11 +257,31 @@ export async function promoteCohortAction(
         }
       }
 
-      // Mark source cohort members as MOVED (preserve history)
+      // Only the students who moved are marked as having moved. The ones left
+      // behind stay on the source roster.
+      const movedUserIds = activeMembers.map((member) => member.userId);
       await tx.cohortMember.updateMany({
-        where: { cohortId: sourceCohortId, status: "ACTIVE" },
+        where: { id: { in: activeMembers.map((member) => member.id) } },
         data: { status: "MOVED" },
       });
+
+      // A student who has moved on loses access to the classes of the year
+      // group they left, the same way a student who was moved by hand does.
+      const sourceCourses = await tx.course.findMany({
+        where: { cohortId: sourceCohortId },
+        select: { id: true },
+      });
+      const sourceCourseIds = sourceCourses.map((course) => course.id);
+      if (sourceCourseIds.length > 0) {
+        await tx.enrollment.updateMany({
+          where: {
+            userId: { in: movedUserIds },
+            courseId: { in: sourceCourseIds },
+            active: true,
+          },
+          data: { active: false, leftAt: new Date() },
+        });
+      }
 
       // Sync enrollments: create homeroom enrollments in destination
       const destActiveMembers = await tx.cohortMember.findMany({
@@ -239,6 +322,7 @@ export async function promoteCohortAction(
             destinationLabel,
             destinationAcademicYear,
             membersMoved: activeMembers.length,
+            membersLeftBehind: stayingBehind,
             retainHomeroomTeacher,
           },
         },
@@ -247,6 +331,12 @@ export async function promoteCohortAction(
 
     revalidatePath(`/admin/cohort/${sourceCohortId}`);
     revalidatePath(`/admin?school=${actor.cohort.schoolId}`);
-    return { success: true };
+    return {
+      success: true,
+      message:
+        stayingBehind > 0
+          ? `${activeMembers.length} student${activeMembers.length === 1 ? "" : "s"} promoted to ${destinationLabel}. ${stayingBehind} stayed on ${sourceCohort.label}.`
+          : `${activeMembers.length} student${activeMembers.length === 1 ? "" : "s"} promoted to ${destinationLabel}.`,
+    };
   });
 }

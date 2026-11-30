@@ -1,11 +1,11 @@
 "use client";
 
 import {
-  useActionState,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useTransition,
   type RefObject,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -21,7 +21,7 @@ import {
   findDuplicateGroups,
   type MergeCandidateGroup,
 } from "@/lib/sdms/merge-rules";
-import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
+import { EMPTY_ACTION_STATE } from "@/lib/types";
 
 export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
   const router = useRouter();
@@ -29,31 +29,53 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
   const [primaryId, setPrimaryId] = useState<string | null>(null);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
   const resultRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const [refresh, startRefresh] = useTransition();
 
-  const [state, formAction, pending] = useActionState<ActionState, FormData>(
-    async (previous, formData) => {
-      const result = await mergeAccountsAction(previous, formData);
-      if (result.success) {
+  /**
+   * The merge runs from the button, not from a form action.
+   *
+   * A form action left the whole tab in its "working" state after the merge
+   * finished, so every other Keep and Merge button stayed greyed out until
+   * the admin left the tab and came back. The work is now a plain call with
+   * its own flag, and the flag is always cleared.
+   */
+  async function submitMerge(formData: FormData) {
+    setBusy(true);
+    setError(undefined);
+    setMessage(null);
+    try {
+      const result = await mergeAccountsAction(EMPTY_ACTION_STATE, formData);
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setMessage(result.message ?? "The accounts were merged.");
         // The duplicate is archived, so the list the server sends back no
         // longer holds it. Clearing the choice here keeps the panel from
         // waiting on a refresh to notice.
         setPrimaryId(null);
         setDuplicateId(null);
         setConfirmation("");
-        router.refresh();
+        startRefresh(() => router.refresh());
       }
-      return result;
-    },
-    EMPTY_ACTION_STATE,
-  );
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "The merge could not be started.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   // The answer belongs next to the button that asked the question, so it is
   // brought into view rather than left at the top of a long page.
   useEffect(() => {
-    if (state.error) resultRef.current?.scrollIntoView({ block: "center" });
-  }, [state.error]);
+    if (error) resultRef.current?.scrollIntoView({ block: "center" });
+  }, [error]);
 
   const groups = useMemo(() => findDuplicateGroups(users), [users]);
 
@@ -82,25 +104,28 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
     setPrimaryId(id);
     if (duplicateId === id) setDuplicateId(null);
     setConfirmation("");
+    setError(undefined);
   }
 
   function chooseDuplicate(id: string) {
     setDuplicateId(id);
     if (primaryId === id) setPrimaryId(null);
     setConfirmation("");
+    setError(undefined);
   }
 
   function clearChoice() {
     setPrimaryId(null);
     setDuplicateId(null);
     setConfirmation("");
+    setError(undefined);
   }
 
   return (
     <div className="space-y-6">
-      {state.message ? (
+      {message ? (
         <p className="border border-success/30 bg-success-muted px-4 py-3 text-sm text-success">
-          {state.message}
+          {message}
         </p>
       ) : null}
 
@@ -108,7 +133,7 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
         groups={groups}
         primaryId={primaryId}
         duplicateId={duplicateId}
-        pending={pending}
+        pending={busy}
         onKeep={choosePrimary}
         onMerge={chooseDuplicate}
       />
@@ -120,9 +145,9 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
             duplicate={duplicate}
             confirmation={confirmation}
             onConfirmationChange={setConfirmation}
-            action={formAction}
-            pending={pending}
-            error={state.error}
+            onSubmit={submitMerge}
+            pending={busy}
+            error={error}
             resultRef={resultRef}
             onCancel={clearChoice}
           />
@@ -135,7 +160,7 @@ export function AccountMergeTab({ users }: { users: PlatformUserRow[] }) {
         onQueryChange={setQuery}
         primaryId={primaryId}
         duplicateId={duplicateId}
-        pending={pending}
+        pending={busy}
         onKeep={choosePrimary}
         onMerge={chooseDuplicate}
       />
@@ -219,7 +244,7 @@ function MergeConfirmation({
   duplicate,
   confirmation,
   onConfirmationChange,
-  action,
+  onSubmit,
   pending,
   error,
   resultRef,
@@ -229,7 +254,7 @@ function MergeConfirmation({
   duplicate: PlatformUserRow | null;
   confirmation: string;
   onConfirmationChange: (value: string) => void;
-  action: (formData: FormData) => void;
+  onSubmit: (formData: FormData) => void;
   pending: boolean;
   error: string | undefined;
   resultRef: RefObject<HTMLDivElement | null>;
@@ -279,7 +304,13 @@ function MergeConfirmation({
               <MoveStat label="Identities" value={duplicate.identities.length} />
             </dl>
 
-            <form action={action} className="mt-4 space-y-3">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                onSubmit(new FormData(event.currentTarget));
+              }}
+              className="mt-4 space-y-3"
+            >
               <input type="hidden" name="primaryUserId" value={primary?.id} />
               <input
                 type="hidden"

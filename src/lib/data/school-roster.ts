@@ -37,7 +37,13 @@ export async function getCohortRoster(cohortId: string) {
         },
       },
       courses: {
-        select: { id: true, name: true, subject: true, kind: true },
+        select: {
+          id: true,
+          name: true,
+          subject: true,
+          kind: true,
+          combination: { select: { name: true } },
+        },
         orderBy: { name: "asc" },
       },
     },
