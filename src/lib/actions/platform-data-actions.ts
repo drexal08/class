@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { runAction } from "@/lib/auth/guards";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { prisma } from "@/lib/prisma";
@@ -20,6 +21,23 @@ import type { ActionState } from "@/lib/types";
  */
 
 type AccountRow = { id: string; email: string };
+
+/**
+ * GradeItem.category uses RESTRICT, so explicitly remove the grade items
+ * before deleting their categories through a course cascade.
+ */
+async function deleteCourses(
+  tx: Prisma.TransactionClient,
+  where: Prisma.CourseWhereInput,
+) {
+  const courses = await tx.course.findMany({ where, select: { id: true } });
+  const courseIds = courses.map((course) => course.id);
+  if (courseIds.length > 0) {
+    await tx.gradeItem.deleteMany({ where: { courseId: { in: courseIds } } });
+    await tx.gradeCategory.deleteMany({ where: { courseId: { in: courseIds } } });
+  }
+  return tx.course.deleteMany({ where });
+}
 
 async function confirm(
   formData: FormData,
@@ -65,14 +83,14 @@ async function releaseOwnedRows(
   newOwnerId: string,
 ): Promise<number> {
   if (userIds.length === 0) return 0;
-  const sessions = await prisma.attendanceSession.updateMany({
-    where: { markedById: { in: userIds } },
-    data: { markedById: newOwnerId },
+  return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const sessions = await tx.attendanceSession.updateMany({
+      where: { markedById: { in: userIds } },
+      data: { markedById: newOwnerId },
+    });
+    const courses = await deleteCourses(tx, { teacherId: { in: userIds } });
+    return sessions.count + courses.count;
   });
-  const courses = await prisma.course.deleteMany({
-    where: { teacherId: { in: userIds } },
-  });
-  return sessions.count + courses.count;
 }
 
 async function recordDeletion(
@@ -265,27 +283,56 @@ export async function deleteAllClassesAction(
       return { success: true, message: "There are no classes to delete." };
     }
 
-    await prisma.course.deleteMany({});
+    await prisma.$transaction((tx: Prisma.TransactionClient) => deleteCourses(tx, {}));
     await recordDeletion(actor.id, "PLATFORM_CLASSES_DELETED", { classes: courses });
     revalidatePath("/platform");
     return { success: true, message: `Deleted ${courses} classes.` };
   });
 }
 
+/** What one school deletion removed. */
+type SchoolDeletion = {
+  courses: number;
+  cohorts: number;
+  terms: number;
+  members: number;
+};
+
 /**
  * Deletes one school and everything inside it.
  *
- * A class belongs to a school and a cohort belongs to a school, and the
- * database refuses to drop a school that still has either, so they go first.
+ * The database refuses to drop a school that still has a class or a term, so
+ * both go first. The order matters: a class points at its cohort and at its
+ * combination, and both of those point back at the school, so the classes are
+ * removed before the cohorts and the cohorts before the school.
+ *
+ * The whole thing runs in one transaction. A half-finished deletion would
+ * leave a school with its terms gone but its classes still in place, and the
+ * operator would have no way to tell what had already happened.
  */
-async function deleteSchoolContents(schoolId: string): Promise<void> {
-  await prisma.course.deleteMany({ where: { schoolId } });
-  await prisma.cohort.updateMany({
-    where: { schoolId },
-    data: { homeroomCourseId: null },
+async function deleteSchoolContents(schoolId: string): Promise<SchoolDeletion> {
+  return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    // A cohort's homeroom points at one of the school's classes. The link is
+    // optional, so releasing it first breaks the cycle between the two.
+    await tx.cohort.updateMany({
+      where: { schoolId },
+      data: { homeroomCourseId: null },
+    });
+
+    const courses = await deleteCourses(tx, { schoolId });
+    const cohorts = await tx.cohort.deleteMany({ where: { schoolId } });
+    const terms = await tx.term.deleteMany({ where: { schoolId } });
+    const members = await tx.schoolMember.count({ where: { schoolId } });
+
+    await tx.school.delete({ where: { id: schoolId } });
+
+    return {
+      courses: courses.count,
+      cohorts: cohorts.count,
+      terms: terms.count,
+      members,
+    };
   });
-  await prisma.cohort.deleteMany({ where: { schoolId } });
-  await prisma.school.delete({ where: { id: schoolId } });
 }
 
 export async function deleteSchoolAction(
@@ -304,15 +351,14 @@ export async function deleteSchoolAction(
     });
     if (!school) return { error: "That school is no longer there." };
 
-    const members = await prisma.schoolMember.findMany({
-      where: { schoolId },
-      select: { userId: true },
-    });
-    await deleteSchoolContents(schoolId);
+    const removed = await deleteSchoolContents(schoolId);
     await recordDeletion(actor.id, "PLATFORM_SCHOOL_DELETED", {
       school: school.name,
       schoolId: school.id,
-      membersRemoved: members.length,
+      membersRemoved: removed.members,
+      coursesRemoved: removed.courses,
+      cohortsRemoved: removed.cohorts,
+      termsRemoved: removed.terms,
     });
     revalidatePath("/platform");
     return { success: true, message: `Deleted ${school.name} and everything in it.` };
@@ -334,9 +380,21 @@ export async function deleteAllSchoolsAction(
       return { success: true, message: "There are no schools to delete." };
     }
 
-    for (const school of schools) {
-      await deleteSchoolContents(school.id);
-    }
+    // One transaction for the lot, so a school that cannot be removed does not
+    // leave the others half-deleted.
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      for (const school of schools) {
+        await tx.cohort.updateMany({
+          where: { schoolId: school.id },
+          data: { homeroomCourseId: null },
+        });
+        await deleteCourses(tx, { schoolId: school.id });
+        await tx.cohort.deleteMany({ where: { schoolId: school.id } });
+        await tx.term.deleteMany({ where: { schoolId: school.id } });
+        await tx.school.delete({ where: { id: school.id } });
+      }
+    });
+
     await recordDeletion(actor.id, "PLATFORM_SCHOOLS_DELETED", {
       schools: schools.length,
     });
