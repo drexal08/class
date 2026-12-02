@@ -2,14 +2,15 @@ import type { ReportCard } from "@/lib/school/report-card";
 import { REPORT_COLUMNS, subjectAverage } from "@/lib/school/report-card";
 import {
   layoutReportCardTable,
+  reportCardFooterOffset,
   REPORT_TABLE_COLUMN_TEMPLATE,
+  REPORT_TABLE_FONT_SIZES,
   REPORT_TABLE_ROW_HEIGHTS,
   type ReportCardTableLayout,
 } from "@/lib/school/report-card-layout";
 import {
   REPORT_LEGEND_ROW_HEIGHT,
   REPORT_LEGEND_TOP,
-  REPORT_SCALE_TOP,
   ReportCardFooter,
 } from "./report-card-footer";
 import {
@@ -72,13 +73,13 @@ export function ReportCardSheet({
   const layout = layoutReportCardTable(card.subjects, {
     top: TABLE_TOP,
     inset: TABLE_INSET,
-    rule: RULE,
   });
-  const footerOffset = Math.max(
-    layout.expandedBy,
-    layout.bottom + 4.36 - REPORT_SCALE_TOP,
-    0,
-  );
+  /**
+   * Wrapped subject or teacher names make the table taller; everything below it
+   * — the grading scale, the stamp, the legend — moves down by exactly that
+   * much so nothing can overlap.
+   */
+  const footerOffset = reportCardFooterOffset(layout);
   const sheetHeight = Math.max(
     PAGE_HEIGHT,
     REPORT_LEGEND_TOP + footerOffset + REPORT_LEGEND_ROW_HEIGHT * 3 + 12,
@@ -441,7 +442,7 @@ function MarksTable({ card, layout }: { card: ReportCard; layout: ReportCardTabl
             ? ""
             : Math.round(subject.classAverage)}
         </Cell>
-        <Cell column={13} border={false} padding="0 1.75pt 0 1.6pt">
+        <Cell column={13} border={false} size={REPORT_TABLE_FONT_SIZES.teacher} padding="0 1.75pt 0 1.6pt">
           <WrappedLabel lines={subjectRow.teacherLines} />
         </Cell>
       </Row>,

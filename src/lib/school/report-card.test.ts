@@ -6,7 +6,12 @@ import {
   buildReportCard,
   subjectAverage,
 } from "./report-card";
-import { layoutReportCardTable } from "./report-card-layout";
+import {
+  REPORT_SCALE_CLEARANCE,
+  REPORT_SCALE_TOP,
+  layoutReportCardTable,
+  reportCardFooterOffset,
+} from "./report-card-layout";
 
 const student = {
   name: "Student",
@@ -55,20 +60,69 @@ describe("printed report-card averages", () => {
           classAverage: null,
         },
       ],
-      { top: 215.64, inset: 1.08, rule: 0.75 },
+      { top: 215.64, inset: 1.08 },
     );
 
-    assert.ok(layout.subjectRows[0].height > 12.24);
-    const expectedBottom =
-      215.64 +
-        2 * 1.08 +
-        22.32 +
-        12.12 +
-        layout.subjectRows[0].height +
-        12.12 +
-        12.36 +
-        12.12 +
-        6 * 0.75;
-    assert.ok(Math.abs(layout.bottom - expectedBottom) < 0.001);
+    const row = layout.subjectRows[0];
+    assert.ok(row.height > 12.24);
+    assert.equal(layout.expandedBy, row.height - 12.24);
+
+    // Row heights are rule-to-rule pitches: the bottom frame centre is one
+    // inset below the table top plus every row height, with no extra rule.
+    const rowsHeight =
+      22.32 + 12.12 + row.height + 12.12 + 12.36 + 12.12;
+    assert.ok(Math.abs(layout.bottom - (215.64 + 1.08 + rowsHeight)) < 0.001);
+  });
+
+  it("wraps the teacher column at its printed 7pt size", () => {
+    const layout = layoutReportCardTable(
+      [
+        {
+          name: "Mathematics",
+          group: "Core subjects",
+          columns: {},
+          credits: 1,
+          teacher: "MUKAMANA JEAN-CLAUDE UWIMANA",
+          classAverage: null,
+        },
+      ],
+      { top: 215.64, inset: 1.08 },
+    );
+
+    // At 8.5pt this name would need more lines; the printed column is 7pt.
+    assert.equal(layout.subjectRows[0].teacherLines.length, 3);
+    assert.equal(layout.subjectRows[0].height, 3 * 10.2 + 1.5);
+  });
+
+  it("keeps the grading scale below the table however the rows wrap", () => {
+    const subject = (name: string, teacher: string) => ({
+      name,
+      group: "Core subjects",
+      columns: {},
+      credits: 1,
+      teacher,
+      classAverage: null,
+    });
+    const short = layoutReportCardTable(
+      [subject("Mathematics", "MUKAMANA")],
+      { top: 215.64, inset: 1.08 },
+    );
+    const tall = layoutReportCardTable(
+      [
+        subject(
+          "Advanced Interdisciplinary Environmental Studies",
+          "MUKAMANA JEAN-CLAUDE UWIMANA",
+        ),
+      ],
+      { top: 215.64, inset: 1.08 },
+    );
+
+    assert.equal(reportCardFooterOffset(short), 0);
+    assert.equal(reportCardFooterOffset(tall), tall.expandedBy);
+    // The scale never lands on the last rule, wrapped or not.
+    assert.ok(
+      tall.bottom + REPORT_SCALE_CLEARANCE <=
+        REPORT_SCALE_TOP + reportCardFooterOffset(tall),
+    );
   });
 });

@@ -1,4 +1,5 @@
 import type { ReportCard } from "@/lib/school/report-card";
+import { REPORT_SCALE_TOP } from "@/lib/school/report-card-layout";
 import {
   baselineStyle,
   ReportCardFrame,
@@ -7,7 +8,6 @@ import {
 
 const RULE = 0.75;
 const SCALE_FRAME = 1.44;
-export const REPORT_SCALE_TOP = 433.8;
 export const REPORT_LEGEND_TOP = 491.7;
 export const REPORT_LEGEND_ROW_HEIGHT = 10.4;
 const SCALE_LEFT = 34.08;

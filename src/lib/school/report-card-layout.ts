@@ -20,6 +20,17 @@ export const REPORT_TABLE_ROW_HEIGHTS = {
   position: 12.12,
 } as const;
 
+/**
+ * The template prints subject names at 8.5pt and teacher names at 7pt. The
+ * teacher column is narrower in practice because of the smaller type, which is
+ * why four of the seven reference rows wrap there and none wrap in the name
+ * column.
+ */
+export const REPORT_TABLE_FONT_SIZES = {
+  subject: 8.5,
+  teacher: 7,
+} as const;
+
 type SubjectRowLayout = {
   nameLines: string[];
   teacherLines: string[];
@@ -32,8 +43,39 @@ export type ReportCardTableLayout = {
   bottom: number;
 };
 
-/** Wrap labels conservatively so font substitution cannot clip a printed row. */
-function wrapSubjectLabel(value: string, width: number): string[] {
+/** The top edge of the grading scale, measured from the page. */
+export const REPORT_SCALE_TOP = 433.8;
+/** The smallest gap the printed sheet keeps between the table and the scale. */
+export const REPORT_SCALE_CLEARANCE = 4.36;
+
+/**
+ * How far everything under the table has to move down.
+ *
+ * A wrapped row makes the table taller; the footer moves by the same amount, so
+ * the gap between the last rule and the grading scale never changes. The second
+ * term covers the card that is already tall before any wrapping (many subjects)
+ * and would otherwise push its last rule into the scale.
+ */
+export function reportCardFooterOffset(layout: ReportCardTableLayout): number {
+  const overflowShift = Math.max(
+    layout.bottom + REPORT_SCALE_CLEARANCE - REPORT_SCALE_TOP,
+    0,
+  );
+  return Math.max(layout.expandedBy, overflowShift);
+}
+
+/**
+ * Wrap labels conservatively so font substitution cannot clip a printed row.
+ *
+ * `fontSize` is the size the label is printed at: the subject name is 8.5pt and
+ * the teacher is 7pt, so the two columns must be measured against different
+ * em widths or one of them wraps at the wrong point.
+ */
+function wrapSubjectLabel(
+  value: string,
+  width: number,
+  fontSize = 8.5,
+): string[] {
   const text = value.replace(/\s+/g, " ").trim();
   if (!text) return [""];
   const glyphWidth = (character: string) => {
@@ -44,36 +86,75 @@ function wrapSubjectLabel(value: string, width: number): string[] {
     if ("()[]{}".includes(character)) return 0.38;
     return 0.54;
   };
-  const limit = width / (8.5 * 1.08);
+  const measure = (word: string) =>
+    [...word].reduce((total, character) => total + glyphWidth(character), 0);
+  const limit = width / (fontSize * 1.08);
+
+  /** Split a word that is wider than a whole line, character by character. */
+  const hardBreak = (word: string): string[] => {
+    const pieces: string[] = [];
+    let piece = "";
+    let pieceWidth = 0;
+    for (const character of word) {
+      const next = glyphWidth(character);
+      if (piece && pieceWidth + next > limit) {
+        pieces.push(piece);
+        piece = "";
+        pieceWidth = 0;
+      }
+      piece += character;
+      pieceWidth += next;
+    }
+    if (piece) pieces.push(piece);
+    return pieces;
+  };
+
   const lines: string[] = [];
   let line = "";
   let measured = 0;
-  for (const character of text) {
-    const next = glyphWidth(character);
-    if (line && measured + next > limit) {
-      lines.push(line.trimEnd());
+  for (const word of text.split(" ")) {
+    const wordWidth = measure(word);
+    const candidate = line ? measured + 0.3 + wordWidth : wordWidth;
+    if (candidate <= limit) {
+      line = line ? `${line} ${word}` : word;
+      measured = candidate;
+      continue;
+    }
+    // The word does not fit: close the line, then place the word on its own —
+    // and only break inside it when the word alone is wider than the column.
+    if (line) {
+      lines.push(line);
       line = "";
       measured = 0;
     }
-    line += character;
-    measured += next;
+    if (wordWidth <= limit) {
+      line = word;
+      measured = wordWidth;
+      continue;
+    }
+    const pieces = hardBreak(word);
+    lines.push(...pieces.slice(0, -1));
+    line = pieces.at(-1) ?? "";
+    measured = measure(line);
   }
-  if (line) lines.push(line.trimEnd());
+  if (line) lines.push(line);
   return lines.length ? lines : [""];
 }
 
 export function layoutReportCardTable(
   subjects: ReportSubject[],
-  geometry: { top: number; inset: number; rule: number },
+  geometry: { top: number; inset: number },
 ): ReportCardTableLayout {
   const subjectRows = subjects.map((subject) => {
     const nameLines = wrapSubjectLabel(
       subject.name,
       REPORT_TABLE_COLUMN_WIDTHS[0] - 5.45,
+      REPORT_TABLE_FONT_SIZES.subject,
     );
     const teacherLines = wrapSubjectLabel(
       subject.teacher,
       REPORT_TABLE_COLUMN_WIDTHS[12] - 4.1,
+      REPORT_TABLE_FONT_SIZES.teacher,
     );
     const lineCount = Math.max(nameLines.length, teacherLines.length);
     return {
@@ -93,21 +174,22 @@ export function layoutReportCardTable(
     REPORT_TABLE_ROW_HEIGHTS.total +
     REPORT_TABLE_ROW_HEIGHTS.average +
     REPORT_TABLE_ROW_HEIGHTS.position;
-  let rowCount = 4;
   let expandedBy = 0;
   for (const [index, subject] of subjects.entries()) {
     const row = subjectRows[index];
     if (subject.group !== previousGroup) {
       rowsHeight += REPORT_TABLE_ROW_HEIGHTS.group;
-      rowCount += 1;
       previousGroup = subject.group;
     }
     rowsHeight += row.height;
-    rowCount += 1;
     expandedBy += row.height - REPORT_TABLE_ROW_HEIGHTS.subject;
   }
 
-  const bottom =
-    geometry.top + geometry.inset * 2 + rowsHeight + rowCount * geometry.rule;
+  // Each row height is the pitch between two rule centre lines: the row's rule
+  // is drawn on its bottom edge. The frame's top border centre sits one inset
+  // below the container's top, and the rows start there, so the bottom rule is
+  // `top + inset + rowsHeight` — the frame's own thickness must not be added a
+  // second time.
+  const bottom = geometry.top + geometry.inset + rowsHeight;
   return { subjectRows, expandedBy, bottom };
 }
