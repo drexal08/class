@@ -62,6 +62,7 @@ export function OverviewTab({
   onSelect,
 }: {
   stats: {
+    accounts: number;
     schools: number;
     activeSchools: number;
     students: number;
@@ -77,13 +78,14 @@ export function OverviewTab({
       <Panel>
         <PanelHeader
           title="The platform right now"
-          description="Counts across every school, refreshed each time the page loads."
+          description="Platform-wide totals, including accounts not yet assigned to a school. Refreshed each time the page loads."
         />
-        <PanelStats>
-          <PanelStat label="Schools" value={stats.schools} />
-          <PanelStat label="Active" value={stats.activeSchools} />
+        <PanelStats className="lg:grid-cols-4">
+          <PanelStat label="Accounts" value={stats.accounts} />
           <PanelStat label="Students" value={stats.students} />
           <PanelStat label="Teachers" value={stats.teachers} />
+          <PanelStat label="Schools" value={stats.schools} />
+          <PanelStat label="Active" value={stats.activeSchools} />
           <PanelStat label="Cohorts" value={stats.cohorts} />
           <PanelStat label="Classes" value={stats.classes} />
         </PanelStats>

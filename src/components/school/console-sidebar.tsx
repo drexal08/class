@@ -49,7 +49,7 @@ export function ConsoleSidebar({
   return (
     <aside
       className={cn(
-        "sticky top-16 z-30 flex h-[calc(100vh-4rem)] shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-200",
+        "sticky top-16 z-30 flex h-[calc(100vh-4rem)] max-h-[calc(100dvh-4rem)] self-start shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-200",
         collapsed ? "w-16" : "w-16 md:w-52",
       )}
       aria-label={label}

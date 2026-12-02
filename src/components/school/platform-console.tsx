@@ -52,12 +52,13 @@ export function PlatformConsole({
   const active = PLATFORM_TABS.find((tab) => tab.value === activeTab)!;
 
   const stats = {
-    schools: schools.length,
+    accounts: counts.accounts,
+    schools: counts.schools,
     activeSchools: schools.filter((school) => !school.disabled).length,
-    students: schools.reduce((sum, school) => sum + school.studentCount, 0),
-    teachers: schools.reduce((sum, school) => sum + school.teacherCount, 0),
-    cohorts: schools.reduce((sum, school) => sum + school.cohortCount, 0),
-    classes: schools.reduce((sum, school) => sum + school.courseCount, 0),
+    students: counts.students,
+    teachers: counts.teachers,
+    cohorts: counts.cohorts,
+    classes: counts.classes,
   };
 
   return (
