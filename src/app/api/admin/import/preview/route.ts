@@ -144,6 +144,11 @@ function describeSheets(sheets: ParsedCohortSheet[]) {
     grade: sheet.grade,
     combination: sheet.combination,
     academicYear: sheet.academicYear.label,
+    students: sheet.students.map((student) => ({
+      code: student.code,
+      name: student.displayName,
+      combination: sheet.combination,
+    })),
   }));
 }
 

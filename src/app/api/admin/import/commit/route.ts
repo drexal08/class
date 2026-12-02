@@ -10,7 +10,11 @@ import { requireCohortManager, requireSchoolAdmin } from "@/lib/sdms/access";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
 import { studentAuthEmail } from "@/lib/sdms/import-normalization";
 import { importCohort } from "@/lib/sdms/import-sheet";
-import { groupSheetsByCohort } from "@/lib/sdms/import-target";
+import {
+  assignStudentsToStreams,
+  groupSheetsByCohort,
+  type StudentStreamAssignment,
+} from "@/lib/sdms/import-target";
 import { sdmsSecret } from "@/lib/sdms/secret";
 import type { ParsedCohortSheet, WorkbookIssue } from "@/lib/sdms/workbook-parser";
 
@@ -23,6 +27,15 @@ const commitSchema = z.object({
    * cohort. A student missing from a confirmed sheet leaves the cohort.
    */
   completeRosterSheets: z.array(z.string()).optional(),
+  assignments: z
+    .array(
+      z.object({
+        code: z.string().min(1).max(64),
+        combination: z.string().trim().min(1).max(120),
+      }),
+    )
+    .max(2_000)
+    .optional(),
 });
 
 type ImportPayload = {
@@ -79,7 +92,13 @@ async function prepareCommit(
     };
   }
 
-  const { token, commitKey, overridePassword, completeRosterSheets } = parsedBody.data;
+  const {
+    token,
+    commitKey,
+    overridePassword,
+    completeRosterSheets,
+    assignments,
+  } = parsedBody.data;
 
   const preview = await prisma.importPreview.findFirst({
     where: {
@@ -105,6 +124,19 @@ async function prepareCommit(
       ok: false,
       response: NextResponse.json(
         { error: "This preview is incomplete. Upload again." },
+        { status: 400 },
+      ),
+    };
+  }
+  const streamAssignments = assignStudentsToStreams(
+    payload.sheets,
+    (assignments ?? []) as StudentStreamAssignment[],
+  );
+  if (streamAssignments.error || !streamAssignments.sheets) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: streamAssignments.error ?? "The stream choices are invalid." },
         { status: 400 },
       ),
     };
@@ -162,7 +194,7 @@ async function prepareCommit(
         fileName: preview.fileName,
         fileHash: preview.fileHash,
       },
-      payload,
+      payload: { ...payload, sheets: streamAssignments.sheets },
       adminAuth,
       domain,
       readiness,

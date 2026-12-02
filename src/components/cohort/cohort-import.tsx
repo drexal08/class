@@ -36,6 +36,7 @@ type PreviewSheet = {
   grade: string;
   combination: string;
   academicYear: string;
+  students: Array<{ code: string; name: string; combination: string }>;
 };
 
 type PreviewDiff = {
@@ -73,6 +74,26 @@ type CommitResult = {
 
 type Step = "upload" | "preview" | "done";
 
+function groupPreviewSheets(sheets: PreviewSheet[]) {
+  const groups = new Map<
+    string,
+    { key: string; label: string; grade: string; academicYear: string; sheets: PreviewSheet[] }
+  >();
+  for (const sheet of sheets) {
+    const key = sheet.label.trim().toLocaleLowerCase("en") + "\u0000" + sheet.academicYear;
+    const group = groups.get(key) ?? {
+      key,
+      label: sheet.label,
+      grade: sheet.grade,
+      academicYear: sheet.academicYear,
+      sheets: [],
+    };
+    group.sheets.push(sheet);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -105,6 +126,7 @@ export function CohortImport({
   const [dragging, setDragging] = useState(false);
   const [overridePassword, setOverridePassword] = useState("");
   const [completeRosterSheets, setCompleteRosterSheets] = useState<string[]>([]);
+  const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);
   const [step, setStep] = useState<Step>("upload");
@@ -133,6 +155,7 @@ export function CohortImport({
     setError("");
     setOverridePassword("");
     setCompleteRosterSheets([]);
+    setAssignments({});
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -166,6 +189,13 @@ export function CohortImport({
       }
 
       setPreview(data);
+      setAssignments(
+        Object.fromEntries(
+          data.preview.sheets.flatMap((sheet) =>
+            sheet.students.map((student) => [student.code, sheet.combination]),
+          ),
+        ),
+      );
       setStep("preview");
       setCompleteRosterSheets([]);
     } catch {
@@ -189,6 +219,10 @@ export function CohortImport({
           commitKey: preview.commitKey,
           overridePassword: overridePassword || undefined,
           completeRosterSheets,
+          assignments: Object.entries(assignments).map(([code, combination]) => ({
+            code,
+            combination,
+          })),
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -362,24 +396,72 @@ export function CohortImport({
                   {preview.preview.sheets.length === 1 ? "" : "s"}
                 </Badge>
               </div>
-              <ul className="divide-y divide-border">
-                {preview.preview.sheets.map((sheet) => (
-                  <li
-                    key={sheet.sheetName}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{sheet.label}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {sheet.grade} · {sheet.combination} · {sheet.academicYear}
+              <div className="space-y-4 p-4">
+                {groupPreviewSheets(preview.preview.sheets).map((group) => {
+                  const streams = [...new Set(group.sheets.map((sheet) => sheet.combination))];
+                  const students = group.sheets.flatMap((sheet) => sheet.students);
+                  return (
+                    <section
+                      key={group.key}
+                      className="overflow-hidden rounded-md border border-border"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-3 py-2">
+                        <div>
+                          <p className="text-sm font-semibold">
+                            Class {group.label}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Grade {group.grade} · {group.academicYear}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {streams.map((stream) => (
+                            <Badge key={stream} variant="outline">{stream}</Badge>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="px-3 py-2 text-xs text-muted-foreground">
+                        Choose the stream class for each student. Their class and
+                        academic year stay fixed.
                       </p>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      {sheet.rows} student{sheet.rows === 1 ? "" : "s"}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+                      <ul className="divide-y divide-border">
+                        {students.map((student) => (
+                          <li
+                            key={student.code}
+                            className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium">{student.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {student.code} · workbook: {student.combination}
+                              </p>
+                            </div>
+                            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                              Stream class
+                              <select
+                                aria-label={"Stream class for " + student.name}
+                                value={assignments[student.code] ?? student.combination}
+                                disabled={pending}
+                                onChange={(event) =>
+                                  setAssignments((current) => ({
+                                    ...current,
+                                    [student.code]: event.target.value,
+                                  }))
+                                }
+                                className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                              >
+                                {streams.map((stream) => (
+                                  <option key={stream} value={stream}>{stream}</option>
+                                ))}
+                              </select>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </div>
             </div>
 
             {preview.preview.warnings.length > 0 && (
@@ -401,7 +483,11 @@ export function CohortImport({
 
             {preview.preview.diffs.length > 0 && (
               <div className="space-y-3">
-                <p className="text-sm font-medium">What this import will change</p>
+                <p className="text-sm font-medium">Workbook changes before stream choices</p>
+                <p className="text-xs text-muted-foreground">
+                  Counts reflect the workbook&apos;s original stream tabs. The student choices
+                  above change their stream placement within the same class.
+                </p>
                 {preview.preview.diffs.map((diff) => (
                   <div
                     key={diff.sheetName}

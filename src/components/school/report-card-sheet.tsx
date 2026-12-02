@@ -1,5 +1,22 @@
 import type { ReportCard } from "@/lib/school/report-card";
 import { REPORT_COLUMNS, subjectAverage } from "@/lib/school/report-card";
+import {
+  layoutReportCardTable,
+  REPORT_TABLE_COLUMN_TEMPLATE,
+  REPORT_TABLE_ROW_HEIGHTS,
+  type ReportCardTableLayout,
+} from "@/lib/school/report-card-layout";
+import {
+  REPORT_LEGEND_ROW_HEIGHT,
+  REPORT_LEGEND_TOP,
+  REPORT_SCALE_TOP,
+  ReportCardFooter,
+} from "./report-card-footer";
+import {
+  baselineStyle,
+  ReportCardFrame,
+  ReportCardImage,
+} from "./report-card-primitives";
 
 /**
  * The printed report card.
@@ -19,18 +36,18 @@ import { REPORT_COLUMNS, subjectAverage } from "@/lib/school/report-card";
 const PAGE_WIDTH = 792;
 const PAGE_HEIGHT = 612;
 
-/** The ink of the template. */
+/** The text ink of the template. */
 const INK = "#404040";
+/** Rules in the source form are black; the softer ink is used for text only. */
+const RULE_INK = "#000000";
 /** The fill of the header row and of the total, average and position rows. */
-const ROW_FILL = "#dfe2ed";
+const ROW_FILL = "#dfe3ee";
 /** The fill of the group rows — the core subjects and the subsidiaries. */
-const GROUP_FILL = "#e7f6fa";
+const GROUP_FILL = "#e7f6fb";
 /** The weight of an ordinary rule. */
 const RULE = 0.75;
 /** The weight of the frame around the table. */
 const FRAME = 2.16;
-/** The weight of the frame around the grading scale. */
-const SCALE_FRAME = 1.44;
 
 const serif = "'Times New Roman', Times, Georgia, serif";
 
@@ -44,88 +61,6 @@ const TABLE_WIDTH = 723.96;
  */
 const TABLE_INSET = FRAME / 2;
 
-/**
- * The edges of the thirteen columns of the marks table.
- *
- * Subject, the six assessment columns, the average, the grade, the credits,
- * the score, the class average and the teacher.
- */
-const COLUMN_EDGES = [
-  35.52, 223.2, 259.32, 295.44, 331.44, 367.56, 403.68, 439.68, 475.8, 533.58,
-  591.36, 649.02, 685.2, 757.32,
-];
-
-const COLUMNS = COLUMN_EDGES.slice(1).map((edge, index) => edge - COLUMN_EDGES[index]);
-
-const COLUMN_TEMPLATE = COLUMNS.map((width) => `${width}pt`).join(" ");
-
-/** The height of the header row, of a group row and of a subject row. */
-const HEADER_HEIGHT = 22.32;
-const GROUP_HEIGHT = 12.12;
-const SUBJECT_HEIGHT = 12.24;
-/** The heights of the three rows under the subjects. */
-const TOTAL_HEIGHT = 12.12;
-const AVERAGE_HEIGHT = 12.36;
-const POSITION_HEIGHT = 12.12;
-
-/** The grading scale, below the table and to the left of the stamp. */
-const SCALE_LEFT = 34.08;
-const SCALE_TOP = 433.8;
-const SCALE_WIDTH = 576.48;
-const SCALE_HEIGHT = 43.68;
-/** The width of the column that carries the title of the scale. */
-const SCALE_TITLE_WIDTH = 68.4;
-/** The width of the column that names each row of the scale. */
-const SCALE_ROW_LABEL_WIDTH = 103.44;
-/** The width of one band of the scale. */
-const SCALE_BAND_WIDTH = 57.48;
-/** The heights of the four rows of the scale. */
-const SCALE_ROW_HEIGHTS = [9.84, 10.44, 10.56, 9.96];
-
-/** The legend of the abbreviations, under the scale. */
-const LEGEND_TOP = 491.7;
-const LEGEND_ROW_HEIGHT = 10.4;
-
-/**
- * Places a piece of text by its baseline.
- *
- * Times New Roman puts its baseline 0.837em below the top of a line box that
- * is one em high, so the top of the box is the baseline minus that distance.
- */
-function baselineStyle(
-  baseline: number,
-  size: number,
-  extra: React.CSSProperties = {},
-): React.CSSProperties {
-  return {
-    position: "absolute",
-    top: `${baseline - 0.837 * size}pt`,
-    fontSize: `${size}pt`,
-    lineHeight: `${size}pt`,
-    margin: 0,
-    ...extra,
-  };
-}
-
-function formatDay(value: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-/** The band of a percentage, written the way the template writes it. */
-function percentLabel(min: number, max: number): string {
-  const low = min < 10 ? `0${min}` : `${min}`;
-  const high = max < 10 ? `0${max}` : `${max}`;
-  return `${low} - ${high}`;
-}
-
 export function ReportCardSheet({
   card,
   className,
@@ -134,13 +69,28 @@ export function ReportCardSheet({
   className?: string;
 }) {
   const { settings, student } = card;
+  const layout = layoutReportCardTable(card.subjects, {
+    top: TABLE_TOP,
+    inset: TABLE_INSET,
+    rule: RULE,
+  });
+  const footerOffset = Math.max(
+    layout.expandedBy,
+    layout.bottom + 4.36 - REPORT_SCALE_TOP,
+    0,
+  );
+  const sheetHeight = Math.max(
+    PAGE_HEIGHT,
+    REPORT_LEGEND_TOP + footerOffset + REPORT_LEGEND_ROW_HEIGHT * 3 + 12,
+    card.showDraftNotice ? 539 + footerOffset : 0,
+  );
 
   return (
     <article
       className={className}
       style={{
         width: `${PAGE_WIDTH}pt`,
-        minHeight: `${PAGE_HEIGHT}pt`,
+        minHeight: `${sheetHeight}pt`,
         position: "relative",
         margin: "0 auto",
         background: "#ffffff",
@@ -151,12 +101,12 @@ export function ReportCardSheet({
     >
       <Header settings={settings} />
       <Identity student={student} />
-      <MarksTable card={card} />
-      <Footer settings={settings} />
+      <MarksTable card={card} layout={layout} />
+      <ReportCardFooter settings={settings} offset={footerOffset} />
       {card.showDraftNotice ? (
         <p
           style={{
-            ...baselineStyle(531, 7),
+            ...baselineStyle(531 + footerOffset, 7),
             left: 0,
             right: 0,
             textAlign: "center",
@@ -174,7 +124,7 @@ export function ReportCardSheet({
 function Header({ settings }: { settings: ReportCard["settings"] }) {
   return (
     <>
-      <Image
+      <ReportCardImage
         src={settings.crestUrl}
         alt=""
         left={34.08}
@@ -182,7 +132,7 @@ function Header({ settings }: { settings: ReportCard["settings"] }) {
         width={92.28}
         height={70.8}
       />
-      <Image
+      <ReportCardImage
         src={settings.emblemUrl}
         alt=""
         left={579.72}
@@ -259,55 +209,6 @@ function ContactLine({
   );
 }
 
-/** The picture in the template: the crests and the stamp. */
-function Image({
-  src,
-  alt,
-  left,
-  top,
-  width,
-  height,
-}: {
-  src: string | null;
-  alt: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}) {
-  if (!src) {
-    return (
-      <div
-        style={{
-          position: "absolute",
-          left: `${left}pt`,
-          top: `${top}pt`,
-          width: `${width}pt`,
-          height: `${height}pt`,
-          border: `${RULE}pt solid ${INK}`,
-        }}
-      />
-    );
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={alt}
-      style={{
-        position: "absolute",
-        left: `${left}pt`,
-        top: `${top}pt`,
-        width: `${width}pt`,
-        height: `${height}pt`,
-        objectFit: "contain",
-        border: `${RULE}pt solid ${INK}`,
-        boxSizing: "border-box",
-      }}
-    />
-  );
-}
-
 /** The name, the registration number, the class and the year. */
 function Identity({ student }: { student: ReportCard["student"] }) {
   return (
@@ -357,7 +258,7 @@ function Cell({
     <div
       style={{
         gridColumn: `${column} / ${column + width}`,
-        borderRight: border ? `${RULE}pt solid ${INK}` : undefined,
+        position: "relative",
         padding,
         display: "grid",
         alignContent: "center",
@@ -371,11 +272,25 @@ function Cell({
         background: fill,
         boxSizing: "border-box",
         minWidth: 0,
-        overflow: "hidden",
         overflowWrap: "anywhere",
       }}
     >
       {children}
+      {border ? (
+        <span
+          aria-hidden
+          style={{
+            position: "absolute",
+            zIndex: 1,
+            top: 0,
+            right: `${-RULE / 2}pt`,
+            bottom: 0,
+            width: `${RULE}pt`,
+            background: RULE_INK,
+            pointerEvents: "none",
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -394,27 +309,53 @@ function Row({
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: COLUMN_TEMPLATE,
+        gridTemplateColumns: REPORT_TABLE_COLUMN_TEMPLATE,
         alignItems: "stretch",
-        minHeight: height ? `${height}pt` : undefined,
-        borderBottom: `${RULE}pt solid ${INK}`,
+        position: "relative",
+        height: height ? `${height}pt` : undefined,
+        boxSizing: "border-box",
         background: fill,
       }}
     >
       {children}
+      <span
+        aria-hidden
+        style={{
+          position: "absolute",
+          zIndex: 1,
+          left: 0,
+          right: 0,
+          bottom: `${-RULE / 2}pt`,
+          height: `${RULE}pt`,
+          background: RULE_INK,
+          pointerEvents: "none",
+        }}
+      />
     </div>
   );
 }
 
 /** The marks table: one row per subject, with the totals underneath. */
-function MarksTable({ card }: { card: ReportCard }) {
+function WrappedLabel({ lines }: { lines: string[] }) {
+  return (
+    <div>
+      {lines.map((line, index) => (
+        <div key={`${index}-${line}`}>
+          {line || " "}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MarksTable({ card, layout }: { card: ReportCard; layout: ReportCardTableLayout }) {
   const { subjects, totals } = card;
 
   const rows: React.ReactNode[] = [];
 
   // The header row: the name of the assessment and what it is out of.
   rows.push(
-    <Row key="head" height={HEADER_HEIGHT} fill={ROW_FILL}>
+    <Row key="head" height={REPORT_TABLE_ROW_HEIGHTS.header} fill={ROW_FILL}>
       <Cell column={1} align="center" bold padding="0 1.75pt">
         Subject
       </Cell>
@@ -448,11 +389,11 @@ function MarksTable({ card }: { card: ReportCard }) {
 
   // The subjects, grouped as the bridge groups them.
   let group = "";
-  for (const subject of subjects) {
+  for (const [subjectIndex, subject] of subjects.entries()) {
     if (subject.group !== group) {
       group = subject.group;
       rows.push(
-        <Row key={`group-${group}`} height={GROUP_HEIGHT} fill={GROUP_FILL}>
+        <Row key={`group-${group}`} height={REPORT_TABLE_ROW_HEIGHTS.group} fill={GROUP_FILL}>
           <Cell
             column={1}
             width={13}
@@ -467,15 +408,22 @@ function MarksTable({ card }: { card: ReportCard }) {
         </Row>,
       );
     }
-    const average = subject.average ?? subjectAverage(subject.columns);
+    const rawAverage = subject.average ?? subjectAverage(subject.columns);
+    const average = rawAverage === null ? null : Math.round(rawAverage);
+    const subjectRow = layout.subjectRows[subjectIndex];
     rows.push(
-      <Row key={`${subject.group}-${subject.name}`} height={SUBJECT_HEIGHT}>
-        <Cell column={1}>{subject.name}</Cell>
-        {REPORT_COLUMNS.map((column, index) => (
-          <Cell key={column.key} column={2 + index} align="right">
-            {subject.columns[column.key] ?? ""}
-          </Cell>
-        ))}
+      <Row key={`${subject.group}-${subject.name}-${subjectIndex}`} height={subjectRow.height}>
+        <Cell column={1}>
+          <WrappedLabel lines={subjectRow.nameLines} />
+        </Cell>
+        {REPORT_COLUMNS.map((column, index) => {
+          const mark = subject.columns[column.key];
+          return (
+            <Cell key={column.key} column={2 + index} align="right">
+              {mark == null ? "" : Math.round(mark)}
+            </Cell>
+          );
+        })}
         <Cell column={8} align="right">
           {average === null ? "" : Math.round(average)}
         </Cell>
@@ -483,10 +431,10 @@ function MarksTable({ card }: { card: ReportCard }) {
           {average === null ? "" : gradeOf(average, card)}
         </Cell>
         <Cell column={10} align="center">
-          {average === null ? "" : subject.credits}
+          {average === null ? "" : Math.round(subject.credits)}
         </Cell>
         <Cell column={11} align="center">
-          {average === null ? "" : Math.round(average * subject.credits)}
+          {average === null ? "" : Math.round(average * Math.round(subject.credits))}
         </Cell>
         <Cell column={12} align="center">
           {subject.classAverage === null
@@ -494,7 +442,7 @@ function MarksTable({ card }: { card: ReportCard }) {
             : Math.round(subject.classAverage)}
         </Cell>
         <Cell column={13} border={false} padding="0 1.75pt 0 1.6pt">
-          {subject.teacher}
+          <WrappedLabel lines={subjectRow.teacherLines} />
         </Cell>
       </Row>,
     );
@@ -503,33 +451,33 @@ function MarksTable({ card }: { card: ReportCard }) {
   // The totals: the credits and the score sit in their own columns, and the
   // average and the position are centred across the marks.
   rows.push(
-    <Row key="total" height={TOTAL_HEIGHT} fill={ROW_FILL}>
+    <Row key="total" height={REPORT_TABLE_ROW_HEIGHTS.total} fill={ROW_FILL}>
       <Cell column={1} bold fill={ROW_FILL}>
         TOTAL
       </Cell>
       <Cell column={2} width={8} fill={ROW_FILL} border={false} />
       <Cell column={10} align="center" bold fill={ROW_FILL}>
-        {totals.credits || ""}
+        {totals.credits ? Math.round(totals.credits) : ""}
       </Cell>
       <Cell column={11} align="center" bold fill={ROW_FILL}>
-        {totals.score || ""}
+        {totals.score ? Math.round(totals.score) : ""}
       </Cell>
       <Cell column={12} width={2} fill={ROW_FILL} border={false} />
     </Row>,
   );
   rows.push(
-    <Row key="average" height={AVERAGE_HEIGHT} fill={ROW_FILL}>
+    <Row key="average" height={REPORT_TABLE_ROW_HEIGHTS.average} fill={ROW_FILL}>
       <Cell column={1} bold fill={ROW_FILL}>
         AVERAGE
       </Cell>
       <Cell column={2} width={10} align="center" bold fill={ROW_FILL}>
-        {totals.average === null ? "" : `${totals.average}%`}
+        {totals.average === null ? "" : `${Math.round(totals.average)}%`}
       </Cell>
       <Cell column={12} width={2} fill={ROW_FILL} border={false} />
     </Row>,
   );
   rows.push(
-    <Row key="position" height={POSITION_HEIGHT} fill={ROW_FILL}>
+    <Row key="position" height={REPORT_TABLE_ROW_HEIGHTS.position} fill={ROW_FILL}>
       <Cell column={1} bold fill={ROW_FILL}>
         POSITION
       </Cell>
@@ -552,16 +500,7 @@ function MarksTable({ card }: { card: ReportCard }) {
       }}
     >
       <div>{rows}</div>
-      {/* The frame is painted over the grid, as the template draws it. */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          border: `${FRAME}pt solid ${INK}`,
-          boxSizing: "border-box",
-          pointerEvents: "none",
-        }}
-      />
+      <ReportCardFrame weight={FRAME} />
     </div>
   );
 }
@@ -577,231 +516,4 @@ function gradeOf(
   if (band) return band.label;
   const fallback = card.settings.gradingScale.find((entry) => percentage >= entry.min);
   return fallback?.label ?? "";
-}
-
-/** The grading scale, the stamp and the legend of the abbreviations. */
-function Footer({ settings }: { settings: ReportCard["settings"] }) {
-  return (
-    <>
-      <p
-        style={{
-          ...baselineStyle(430.9, 7.5),
-          left: `${SCALE_LEFT}pt`,
-          width: `${SCALE_WIDTH}pt`,
-          textAlign: "center",
-          fontWeight: 700,
-        }}
-      >
-        {settings.nextTermLabel
-          ? `${settings.nextTermLabel} begins on ${formatDay(settings.nextTermStartsOn)}.`
-          : formatDay(settings.nextTermStartsOn)}
-      </p>
-
-      <GradingScale settings={settings} />
-
-      <Image
-        src={settings.stampUrl}
-        alt="School stamp"
-        left={616.2}
-        top={431.64}
-        width={100.32}
-        height={70.8}
-      />
-
-      <p
-        style={{
-          ...baselineStyle(486.8, 7),
-          left: `${SCALE_LEFT}pt`,
-          width: `${SCALE_WIDTH}pt`,
-          textAlign: "center",
-          fontWeight: 700,
-          letterSpacing: "0.4pt",
-        }}
-      >
-        ABBREVIATIONS
-      </p>
-
-      <Legend showClassAverage={settings.showClassAverage} />
-    </>
-  );
-}
-
-/** The grading scale: the bands of the school and what they are worth. */
-function GradingScale({ settings }: { settings: ReportCard["settings"] }) {
-  const bands = settings.gradingScale;
-
-  const rows: Array<{ label: string; values: string[]; ruled: boolean }> = [
-    {
-      label: "Percentage",
-      values: bands.map((band) => percentLabel(band.min, band.max)),
-      ruled: true,
-    },
-    { label: "Grade", values: bands.map((band) => band.label), ruled: true },
-    {
-      label: "Points",
-      values: bands.map((band) => band.corePoints),
-      ruled: false,
-    },
-  ];
-
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: `${SCALE_LEFT}pt`,
-        top: `${SCALE_TOP}pt`,
-        width: `${SCALE_WIDTH}pt`,
-        height: `${SCALE_HEIGHT}pt`,
-        padding: `${SCALE_FRAME}pt 0.72pt ${SCALE_FRAME}pt ${SCALE_FRAME}pt`,
-        boxSizing: "border-box",
-        display: "grid",
-        gridTemplateColumns: `${SCALE_TITLE_WIDTH}pt 1fr`,
-      }}
-    >
-      <div
-        style={{
-          borderRight: `${RULE}pt solid ${INK}`,
-          display: "grid",
-          alignContent: "center",
-          paddingLeft: "7pt",
-          fontSize: "7pt",
-          boxSizing: "border-box",
-        }}
-      >
-        Grading Scale
-      </div>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateRows: SCALE_ROW_HEIGHTS.map((height) => `${height}pt`).join(" "),
-        }}
-      >
-        {rows.map((row, index) => (
-          <div
-            key={row.label}
-            style={{
-              display: "grid",
-              gridTemplateColumns: `${SCALE_ROW_LABEL_WIDTH}pt repeat(${bands.length}, ${SCALE_BAND_WIDTH}pt)`,
-              borderBottom: `${RULE}pt solid ${INK}`,
-              fontSize: "7pt",
-              lineHeight: "1.15",
-            }}
-          >
-            <ScaleCell>{row.label}</ScaleCell>
-            {row.values.map((value, position) => (
-              <ScaleCell key={`${row.label}-${position}`} ruled={row.ruled && position > 0}>
-                {value}
-              </ScaleCell>
-            ))}
-          </div>
-        ))}
-
-        {/* The note under the scale: what a student scores below the bands. */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: `${SCALE_ROW_LABEL_WIDTH}pt 201.24pt 201.24pt`,
-            fontSize: "7pt",
-            lineHeight: "1.15",
-          }}
-        >
-          <ScaleCell>{settings.gradingNoteLabel}</ScaleCell>
-          <ScaleCell>{settings.gradingNoteLeft}</ScaleCell>
-          <ScaleCell ruled>{settings.gradingNoteRight}</ScaleCell>
-        </div>
-      </div>
-
-      {/* The frame is painted over the grid, as the template draws it. */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          border: `${SCALE_FRAME}pt solid ${INK}`,
-          boxSizing: "border-box",
-          pointerEvents: "none",
-        }}
-      />
-    </div>
-  );
-}
-
-/** One cell of the grading scale. */
-function ScaleCell({
-  children,
-  ruled = false,
-}: {
-  children?: React.ReactNode;
-  /** Whether a rule stands between this cell and the one before it. */
-  ruled?: boolean;
-}) {
-  return (
-    <div
-      style={{
-        borderLeft: ruled ? `${RULE}pt solid ${INK}` : undefined,
-        padding: "0 2pt 0 7.4pt",
-        display: "grid",
-        alignContent: "center",
-        fontSize: "7pt",
-        lineHeight: "1.15",
-        boxSizing: "border-box",
-        minWidth: 0,
-        overflow: "hidden",
-        overflowWrap: "anywhere",
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-/** The legend of the abbreviations, in four columns. */
-function Legend({ showClassAverage }: { showClassAverage: boolean }) {
-  const rows = [
-    [
-      "BOT: Beginning Of Term",
-      "CAT: Continuous Assessment",
-      "GW: Group Work",
-      "EUA: End of Unit Assessment",
-    ],
-    ["MT: Mid Term", "EOT: End Of Term", "AV: Average", "CA: Class Average"],
-    [
-      "Subject's SCORE = Percentage X Credits",
-      "",
-      "Student's AVERAGE = Total Score / Total Credits",
-      "",
-    ],
-  ];
-
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: `${SCALE_LEFT}pt`,
-        top: `${LEGEND_TOP}pt`,
-        width: `${SCALE_WIDTH}pt`,
-        display: "grid",
-        gridTemplateColumns: "repeat(4, 1fr)",
-        gridAutoRows: `${LEGEND_ROW_HEIGHT}pt`,
-        fontSize: "7pt",
-        lineHeight: "1.15",
-      }}
-    >
-      {rows.map((row, index) =>
-        row.map((line, column) => (
-          <div
-            key={`${index}-${column}`}
-            style={{
-              padding: "0 3pt",
-              boxSizing: "border-box",
-              alignContent: "start",
-              display: "grid",
-            }}
-          >
-            {column === 3 && !showClassAverage && index === 1 ? "" : line}
-          </div>
-        )),
-      )}
-    </div>
-  );
 }

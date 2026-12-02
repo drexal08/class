@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import type { ParsedCohortSheet } from "./workbook-parser";
 import {
+  assignStudentsToStreams,
   groupSheetsByCohort,
   importReadiness,
   selectSheetsForCohort,
@@ -62,6 +63,67 @@ describe("grouping the sheets of a workbook", () => {
       sheet(" S4 ", "MS2"),
     ]);
     assert.equal(groups.length, 1);
+  });
+
+  it("moves the teacher-selected students between streams in the same class", () => {
+    const ms1 = {
+      ...sheet("S4", "MS1"),
+      students: [
+        { rowNumber: 2, code: "A1", nameAsImported: "Ada", displayName: "Ada", gender: null },
+      ],
+    };
+    const ms2 = {
+      ...sheet("S4", "MS2"),
+      students: [
+        { rowNumber: 2, code: "B2", nameAsImported: "Ben", displayName: "Ben", gender: null },
+      ],
+    };
+    const result = assignStudentsToStreams([ms1, ms2], [
+      { code: "A1", combination: "MS2" },
+    ]);
+
+    assert.equal(result.error, undefined);
+    assert.deepEqual(result.sheets?.map((entry) => entry.students.map((row) => row.code)), [
+      [],
+      ["A1", "B2"],
+    ]);
+  });
+
+  it("refuses stream choices from another class", () => {
+    const source = {
+      ...sheet("S4", "MS1"),
+      students: [
+        { rowNumber: 2, code: "A1", nameAsImported: "Ada", displayName: "Ada", gender: null },
+      ],
+    };
+    const result = assignStudentsToStreams([source], [
+      { code: "A1", combination: "S5 MS2" },
+    ]);
+
+    assert.match(result.error ?? "", /only be assigned to a stream in S4/);
+  });
+
+  it("rejects duplicate selections and codes outside the workbook", () => {
+    const source = {
+      ...sheet("S4", "MS1"),
+      students: [
+        { rowNumber: 2, code: "A1", nameAsImported: "Ada", displayName: "Ada", gender: null },
+      ],
+    };
+
+    assert.match(
+      assignStudentsToStreams([source], [
+        { code: "A1", combination: "MS1" },
+        { code: "A1", combination: "MS1" },
+      ]).error ?? "",
+      /more than one stream selected/,
+    );
+    assert.match(
+      assignStudentsToStreams([source], [
+        { code: "UNKNOWN", combination: "MS1" },
+      ]).error ?? "",
+      /not in this workbook/,
+    );
   });
 });
 

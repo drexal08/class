@@ -373,8 +373,15 @@ export function buildReportCard(input: {
   /** Whether the sheet carries the reference-copy notice. */
   showDraftNotice?: boolean;
 }): ReportCard {
+  const normalizedSubjects = input.subjects.map((subject) => ({
+    ...subject,
+    average:
+      subject.average == null
+        ? subjectAverage(subject.columns)
+        : Math.round(subject.average),
+  }));
   const groups = new Map<string, ReportSubject[]>();
-  for (const subject of input.subjects) {
+  for (const subject of normalizedSubjects) {
     const bucket = groups.get(subject.group) ?? [];
     bucket.push(subject);
     groups.set(subject.group, bucket);
@@ -387,7 +394,7 @@ export function buildReportCard(input: {
 
   let totalCredits = 0;
   let totalScore = 0;
-  for (const subject of input.subjects) {
+  for (const subject of normalizedSubjects) {
     const average = subject.average ?? subjectAverage(subject.columns);
     if (average === null) continue;
     totalCredits += subject.credits;
@@ -396,7 +403,7 @@ export function buildReportCard(input: {
 
   const average =
     totalCredits > 0
-      ? Math.round((totalScore / totalCredits) * 10) / 10
+      ? Math.round(totalScore / totalCredits)
       : null;
 
   const position =
@@ -439,5 +446,5 @@ export function subjectAverage(
     possible += column.max;
   }
   if (possible <= 0) return null;
-  return Math.round((earned / possible) * 1000) / 10;
+  return Math.round((earned / possible) * 100);
 }

@@ -31,7 +31,7 @@ function markOf(value: unknown): number | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const mark = Number(value);
   if (!Number.isFinite(mark)) return null;
-  return Math.min(100, Math.max(0, mark));
+  return Math.round(Math.min(100, Math.max(0, mark)));
 }
 
 /**

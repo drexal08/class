@@ -89,6 +89,11 @@ Per-cell score entry autosaves. It deliberately does **not** call
 `revalidatePath`, because revalidating on every keystroke would refetch the grid
 under the cursor; the next navigation picks up the stored value.
 
+The school's printed report card follows its own template: displayed assessment
+marks, subject averages and the weighted card average are rounded to whole
+numbers. The CLA Bridge keeps its underlying assessment calculations unchanged;
+only values on the printed preview are rounded.
+
 ## Attendance
 
 One `AttendanceSession` is a course on a date, optionally with a `period` when

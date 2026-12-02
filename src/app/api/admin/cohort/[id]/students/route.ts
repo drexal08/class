@@ -6,7 +6,7 @@ import { requireCohortManager } from "@/lib/sdms/access";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type RouteContext = { params: Promise<{ cohortId: string }> };
+type RouteContext = { params: Promise<{ id: string }> };
 
 /**
  * The students on a cohort's roster.
@@ -18,7 +18,7 @@ type RouteContext = { params: Promise<{ cohortId: string }> };
  * cohort is opened.
  */
 export async function GET(_request: Request, context: RouteContext) {
-  const { cohortId } = await context.params;
+  const { id: cohortId } = await context.params;
   await requireCohortManager(cohortId);
 
   const members = (await prisma.cohortMember.findMany({

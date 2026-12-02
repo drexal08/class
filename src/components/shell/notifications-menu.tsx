@@ -148,7 +148,12 @@ export function NotificationsMenu({
         {/* The dropdown is a glance; the full feed has a page of its own. */}
         <DropdownMenuSeparator className="m-0" />
         <DropdownMenuItem asChild>
-          <Link href="/notifications" className="justify-between gap-2">
+          <Link
+            href="/notifications"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="justify-between gap-2"
+          >
             View all notifications
             <Maximize2 className="size-3.5 text-muted-foreground" aria-hidden />
           </Link>

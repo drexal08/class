@@ -8,6 +8,7 @@ import { runAction } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { requireCohortManager } from "@/lib/sdms/access";
 import { generateJoinCode, generateCourseCode } from "@/lib/sdms/codes";
+import { uniquePromotionMemberIds } from "@/lib/sdms/promotion-selection";
 import type { ActionState } from "@/lib/types";
 
 const promoteCohortSchema = z.object({
@@ -38,8 +39,7 @@ type PromotedMember = {
  * passed, and the rest stay where they are.
  */
 function selectedMemberIds(formData: FormData): string[] {
-  const ids = formData.getAll("memberId").map(String);
-  return [...new Set(ids.filter((id) => id.length > 0))];
+  return uniquePromotionMemberIds(formData.getAll("memberId").map(String));
 }
 
 export async function promoteCohortAction(
@@ -268,10 +268,116 @@ export async function promoteCohortAction(
       // A student who has moved on loses access to the classes of the year
       // group they left, the same way a student who was moved by hand does.
       const sourceCourses = await tx.course.findMany({
-        where: { cohortId: sourceCohortId },
-        select: { id: true },
+        where: { cohortId: sourceCohortId, kind: "SUBJECT" },
+        select: {
+          id: true,
+          name: true,
+          subject: true,
+          combinationId: true,
+          teacherId: true,
+        },
+        orderBy: [{ subject: "asc" }, { id: "asc" }],
       });
       const sourceCourseIds = sourceCourses.map((course) => course.id);
+      const activeStreamEnrollments =
+        sourceCourseIds.length > 0
+          ? await tx.enrollment.findMany({
+              where: {
+                userId: { in: movedUserIds },
+                courseId: { in: sourceCourseIds },
+                role: "STUDENT",
+                active: true,
+              },
+              select: { userId: true, courseId: true },
+            })
+          : [];
+
+      // Recreate each combination class in the next cohort, then carry each
+      // promoted student into the one stream they were enrolled in.
+      const destinationCourseBySourceId = new Map<string, string>();
+      for (const sourceCourse of sourceCourses) {
+        if (!sourceCourse.combinationId) continue;
+        const subject = sourceCourse.subject ?? sourceCourse.name;
+        let destinationCourse = await tx.course.findFirst({
+          where: {
+            cohortId: destCohort!.id,
+            kind: "SUBJECT",
+            subject,
+          },
+          select: { id: true, code: true },
+        });
+        if (!destinationCourse) {
+          const code = generateCourseCode("SUBJECT");
+          destinationCourse = await tx.course.create({
+            data: {
+              cohortId: destCohort!.id,
+              schoolId: sourceCohort.schoolId,
+              combinationId: sourceCourse.combinationId,
+              kind: "SUBJECT",
+              name: sourceCourse.name,
+              subject,
+              code,
+              teacherId: sourceCourse.teacherId,
+            },
+            select: { id: true, code: true },
+          });
+        }
+        destinationCourseBySourceId.set(sourceCourse.id, destinationCourse.id);
+
+        const joinCode = await tx.joinCode.findFirst({
+          where: { courseId: destinationCourse.id, kind: "COURSE" },
+          select: { id: true },
+        });
+        if (!joinCode) {
+          await tx.joinCode.create({
+            data: {
+              code: destinationCourse.code,
+              kind: "COURSE",
+              schoolId: sourceCohort.schoolId,
+              courseId: destinationCourse.id,
+            },
+          });
+        }
+        await tx.enrollment.upsert({
+          where: {
+            userId_courseId: {
+              userId: sourceCourse.teacherId,
+              courseId: destinationCourse.id,
+            },
+          },
+          create: {
+            userId: sourceCourse.teacherId,
+            courseId: destinationCourse.id,
+            role: "TEACHER",
+            active: true,
+          },
+          update: { active: true, role: "TEACHER" },
+        });
+      }
+
+      const movedIntoStream = new Set<string>();
+      for (const enrollment of activeStreamEnrollments) {
+        if (movedIntoStream.has(enrollment.userId)) continue;
+        const destinationCourseId = destinationCourseBySourceId.get(enrollment.courseId);
+        if (!destinationCourseId) continue;
+        movedIntoStream.add(enrollment.userId);
+        await tx.enrollment.upsert({
+          where: {
+            userId_courseId: {
+              userId: enrollment.userId,
+              courseId: destinationCourseId,
+            },
+          },
+          create: {
+            userId: enrollment.userId,
+            courseId: destinationCourseId,
+            role: "STUDENT",
+            active: true,
+          },
+          update: { active: true, leftAt: null, role: "STUDENT" },
+        });
+      }
+
       if (sourceCourseIds.length > 0) {
         await tx.enrollment.updateMany({
           where: {
