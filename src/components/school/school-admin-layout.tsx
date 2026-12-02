@@ -218,7 +218,7 @@ export function SchoolAdminLayout({
             )}
             {activeTab === "terms" && <TermsTab schoolId={school.id} terms={terms} />}
             {activeTab === "promotion" && (
-              <PromotionTab cohorts={cohorts} combinations={combinations} />
+              <PromotionTab cohorts={cohorts} />
             )}
             {activeTab === "report-cards" && (
               <ReportCardsTab

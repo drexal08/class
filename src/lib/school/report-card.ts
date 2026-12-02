@@ -69,6 +69,16 @@ export function columnForCategory(name: string): string | null {
   return null;
 }
 
+/** Keep the report-card teacher column compact and free of account identifiers. */
+export function reportTeacherLabel(name: string | null | undefined): string {
+  const parts = name?.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (parts.length === 0 || parts.some((part) => part.includes("@"))) return "";
+  const first = parts[0].replace(/[^\p{L}'’-]/gu, "").toLocaleUpperCase("en");
+  if (!first) return "";
+  const second = parts[1]?.replace(/[^\p{L}'’-]/gu, "");
+  return second ? `${first} ${Array.from(second)[0].toLocaleUpperCase("en")}.` : first;
+}
+
 /** One band of the grading scale, as printed under the table. */
 export type GradingBand = {
   /** The lowest percentage in the band. */

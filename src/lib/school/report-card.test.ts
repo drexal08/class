@@ -5,6 +5,7 @@ import {
   DEFAULT_REPORT_CARD_SETTINGS,
   buildReportCard,
   columnForCategory,
+  reportTeacherLabel,
   subjectAverage,
 } from "./report-card";
 import {
@@ -28,6 +29,12 @@ const student = {
 const term = { name: "Term 1", academicYear: "2026-2027", label: "Term 1" };
 
 describe("printed report-card averages", () => {
+  it("prints a teacher's first name and second-name initial without account emails", () => {
+    assert.equal(reportTeacherLabel("Jane Mary Doe"), "JANE M.");
+    assert.equal(reportTeacherLabel("cla@gmail.com"), "");
+    assert.equal(reportTeacherLabel(null), "");
+  });
+
   it("maps MID gradebook categories into the MT report-card column", () => {
     assert.equal(columnForCategory("MID"), "MT");
   });

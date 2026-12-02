@@ -16,7 +16,6 @@ const promoteCohortSchema = z.object({
   destinationLabel: z.string().trim().min(1, "Destination cohort label is required").max(120),
   destinationGrade: z.string().trim().min(1, "Grade is required").max(20),
   destinationAcademicYear: z.coerce.number().int().min(2000).max(2100),
-  destinationCombinationId: z.string().min(1),
   retainHomeroomTeacher: z.coerce.boolean().default(false),
 });
 
@@ -54,7 +53,6 @@ export async function promoteCohortAction(
       destinationLabel: formData.get("destinationLabel"),
       destinationGrade: formData.get("destinationGrade"),
       destinationAcademicYear: formData.get("destinationAcademicYear"),
-      destinationCombinationId: formData.get("destinationCombinationId"),
       retainHomeroomTeacher: formData.get("retainHomeroomTeacher") === "true",
     });
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid request" };
@@ -64,7 +62,6 @@ export async function promoteCohortAction(
       destinationLabel,
       destinationGrade,
       destinationAcademicYear,
-      destinationCombinationId,
       retainHomeroomTeacher,
     } = parsed.data;
 
@@ -85,16 +82,6 @@ export async function promoteCohortAction(
     });
     if (!sourceCohort) return { error: "Source cohort not found" };
     if (sourceCohort.schoolId !== actor.cohort.schoolId) return { error: "Cohort not in your school" };
-
-    // The destination combination has to be one of this school's streams: the
-    // cohort points at it, so a name typed into the form would not resolve.
-    const combination = await prisma.combination.findFirst({
-      where: { id: destinationCombinationId, schoolId: sourceCohort.schoolId },
-      select: { id: true },
-    });
-    if (!combination) {
-      return { error: "Choose one of the school's combinations for the new cohort" };
-    }
 
     // The students who move. The selection is matched against the roster, so
     // a repeated or stale row cannot promote a student twice or promote
@@ -169,7 +156,9 @@ export async function promoteCohortAction(
         const newCohort = await tx.cohort.create({
           data: {
             schoolId: sourceCohort.schoolId,
-            combinationId: destinationCombinationId,
+            // Keep the primary combination for older cohort-level lookups;
+            // stream membership itself is carried over per student below.
+            combinationId: sourceCohort.combinationId,
             label: destinationLabel,
             grade: destinationGrade,
             academicYear: destinationAcademicYear,

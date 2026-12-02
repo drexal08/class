@@ -17,6 +17,7 @@ type ImportHistoryRow = {
   skipped: number;
   warnings: unknown;
   errors: unknown;
+  streamRoster: unknown;
   passwordPolicy: string;
   createdAt: Date;
 };
@@ -48,6 +49,7 @@ export async function GET(
       skipped: true,
       warnings: true,
       errors: true,
+      streamRoster: true,
       passwordPolicy: true,
       createdAt: true,
     },
@@ -93,6 +95,13 @@ export async function GET(
         ? item.errors.filter(
             (error: unknown): error is string => typeof error === "string",
           )
+        : [],
+      streamGroups: Array.isArray(item.streamRoster)
+        ? item.streamRoster.filter((group): group is { combination: string; studentCodes: string[] } =>
+            typeof group === "object" && group !== null &&
+            typeof (group as { combination?: unknown }).combination === "string" &&
+            Array.isArray((group as { studentCodes?: unknown }).studentCodes),
+          ).map((group) => ({ combination: group.combination, students: group.studentCodes.length }))
         : [],
       importer: item.importedById
         ? (importerById.get(item.importedById) ?? null)

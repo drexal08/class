@@ -25,6 +25,7 @@ interface ImportHistoryItem {
   skipped: number;
   warnings: string[];
   errors: string[];
+  streamGroups: Array<{ combination: string; students: number }>;
   passwordPolicy: string;
   createdAt: string;
   importer: {
@@ -159,6 +160,9 @@ export function ImportHistory({ cohortId }: { cohortId: string }) {
                         {item.skipped} skipped
                       </span>
                       <span>{item.passwordPolicy} password policy</span>
+                      {item.streamGroups.length > 0 && (
+                        <span>Streams: {item.streamGroups.map((group) => `${group.combination} (${group.students})`).join(" · ")}</span>
+                      )}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Imported by{" "}

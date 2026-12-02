@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { memo, useActionState, useCallback, useEffect, useMemo, useState } from "react";
 import { Calendar, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -9,23 +9,17 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel, PanelEmpty, PanelHeader } from "@/components/ui/panel";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { promoteCohortAction } from "@/lib/actions/promotion-action";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
 
-import type { Cohort, Combination } from "./types";
+import type { Cohort } from "./types";
 
 /** One student on a cohort's roster. */
 type RosterStudent = {
   id: string;
   name: string;
   code: string | null;
+  stream: string;
 };
 
 /**
@@ -43,18 +37,28 @@ type RosterStudent = {
  */
 export function PromotionTab({
   cohorts,
-  combinations,
 }: {
   cohorts: Cohort[];
-  combinations: Combination[];
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     promoteCohortAction,
     EMPTY_ACTION_STATE,
   );
   const [expandedCohortId, setExpandedCohortId] = useState<string | null>(null);
+  const [openedCohortIds, setOpenedCohortIds] = useState<Set<string>>(() => new Set());
 
-  const sortedCohorts = [...cohorts].sort((a, b) => a.label.localeCompare(b.label));
+  const sortedCohorts = useMemo(
+    () => [...cohorts].sort((a, b) => a.label.localeCompare(b.label)),
+    [cohorts],
+  );
+
+  function toggleCohort(cohortId: string) {
+    setExpandedCohortId((current) => {
+      if (current === cohortId) return null;
+      setOpenedCohortIds((opened) => new Set(opened).add(cohortId));
+      return cohortId;
+    });
+  }
 
   return (
     <Panel>
@@ -81,16 +85,14 @@ export function PromotionTab({
                 type="button"
                 className="flex w-full items-center justify-between p-3 text-left hover:bg-secondary/50"
                 aria-expanded={expandedCohortId === cohort.id}
-                onClick={() =>
-                  setExpandedCohortId(expandedCohortId === cohort.id ? null : cohort.id)
-                }
+                onClick={() => toggleCohort(cohort.id)}
               >
                 <div className="flex items-center gap-3">
                   <Calendar className="size-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm font-medium">{cohort.label}</p>
                     <p className="text-xs text-muted-foreground">
-                      {cohort.grade} &bull; {cohort.combination.name} &bull;{" "}
+                      {cohort.grade} &bull; {cohort.combinations.map((stream) => stream.shortName || stream.name).join(", ")} &bull;{" "}
                       {cohort.academicYear}/{cohort.academicYear + 1} &bull;{" "}
                       {cohort._count.members} students
                     </p>
@@ -108,14 +110,15 @@ export function PromotionTab({
                 </div>
               </button>
 
-              {expandedCohortId === cohort.id && (
+              {openedCohortIds.has(cohort.id) && (
+                <div hidden={expandedCohortId !== cohort.id}>
                 <PromotionForm
                   cohort={cohort}
-                  combinations={combinations}
                   action={formAction}
                   pending={pending}
                   onCancel={() => setExpandedCohortId(null)}
                 />
+                </div>
               )}
             </div>
           ))}
@@ -132,13 +135,11 @@ export function PromotionTab({
 
 function PromotionForm({
   cohort,
-  combinations,
   action,
   pending,
   onCancel,
 }: {
   cohort: Cohort;
-  combinations: Combination[];
   action: (formData: FormData) => void;
   pending: boolean;
   onCancel: () => void;
@@ -184,17 +185,22 @@ function PromotionForm({
     };
   }, [cohort.id]);
 
-  function toggle(studentId: string) {
+  const toggle = useCallback((studentId: string) => {
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(studentId)) next.delete(studentId);
       else next.add(studentId);
       return next;
     });
-  }
+  }, []);
 
-  const roster = students ?? [];
-  const selectedCount = roster.filter((student) => selected.has(student.id)).length;
+  const roster = useMemo(() => students ?? [], [students]);
+  const selectedCount = useMemo(
+    () => roster.reduce((count, student) => count + Number(selected.has(student.id)), 0),
+    [roster, selected],
+  );
+  const selectAll = useCallback(() => setSelected(new Set(roster.map((student) => student.id))), [roster]);
+  const clearSelection = useCallback(() => setSelected(new Set()), []);
 
   return (
     <form action={action} className="space-y-4 border-t border-border p-4">
@@ -231,21 +237,8 @@ function PromotionForm({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={`dest-combo-${cohort.id}`}>Combination</Label>
-        <Select name="destinationCombinationId" defaultValue={cohort.combination.id}>
-          <SelectTrigger id={`dest-combo-${cohort.id}`}>
-            <SelectValue placeholder="Choose the stream for the new cohort" />
-          </SelectTrigger>
-          <SelectContent>
-            {combinations.map((combination) => (
-              <SelectItem key={combination.id} value={combination.id}>
-                {combination.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <p className="text-xs text-muted-foreground">
-          The stream the promoted cohort belongs to.
+          Students keep their current stream: {cohort.combinations.map((stream) => stream.shortName || stream.name).join(", ")}.
         </p>
       </div>
 
@@ -257,7 +250,7 @@ function PromotionForm({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setSelected(new Set(roster.map((student) => student.id)))}
+              onClick={selectAll}
               disabled={loading || roster.length === 0}
             >
               Select all
@@ -266,7 +259,7 @@ function PromotionForm({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setSelected(new Set())}
+              onClick={clearSelection}
               disabled={loading || selectedCount === 0}
             >
               Clear
@@ -291,27 +284,12 @@ function PromotionForm({
               {selectedCount} of {roster.length} selected. The students left
               unticked stay on {cohort.label}.
             </p>
-            <ul className="max-h-64 space-y-1 overflow-y-auto rounded-md border border-border p-2">
-              {roster.map((student) => (
-                <li key={student.id}>
-                  <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-secondary/50">
-                    <Checkbox
-                      checked={selected.has(student.id)}
-                      onCheckedChange={() => toggle(student.id)}
-                    />
-                    <span className="text-sm">{student.name}</span>
-                    {student.code && (
-                      <span className="text-xs text-muted-foreground">
-                        {student.code}
-                      </span>
-                    )}
-                  </label>
-                </li>
-              ))}
-            </ul>
-            {[...selected].map((studentId) => (
-              <input key={studentId} type="hidden" name="memberId" value={studentId} />
-            ))}
+            <RosterPicker
+              roster={roster}
+              selected={selected}
+              selectedCount={selectedCount}
+              onToggle={toggle}
+            />
           </>
         )}
       </div>
@@ -344,3 +322,28 @@ function PromotionForm({
     </form>
   );
 }
+
+const RosterPicker = memo(function RosterPicker({
+  roster,
+  selected,
+  selectedCount,
+  onToggle,
+}: {
+  roster: RosterStudent[];
+  selected: Set<string>;
+  selectedCount: number;
+  onToggle: (studentId: string) => void;
+}) {
+  return (
+    <div className="max-h-72 space-y-1 overflow-y-auto rounded-md border border-border p-2" aria-label={`${selectedCount} students selected`}>
+      {roster.map((student) => (
+        <label key={student.id} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-secondary/50">
+          <Checkbox checked={selected.has(student.id)} onCheckedChange={() => onToggle(student.id)} />
+          <span className="min-w-0 flex-1 truncate">{student.name}</span>
+          {student.code ? <span className="text-xs text-muted-foreground">{student.code}</span> : null}
+          <span className="text-xs text-muted-foreground">{student.stream}</span>
+        </label>
+      ))}
+    </div>
+  );
+});

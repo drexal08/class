@@ -406,6 +406,8 @@ model CohortImport {
   /// Student codes this import provisioned, so the credentials handout can
   /// describe the roster as it was handed out rather than as it is today.
   roster         Json?
+  /// Student codes grouped by their workbook stream, preserving the import's stream roster.
+  streamRoster   Json?
   /// Per-row failures ("CODE: reason") kept with the import for the history.
   errors         Json?
   passwordPolicy PasswordPolicy

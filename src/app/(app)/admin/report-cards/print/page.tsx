@@ -28,13 +28,17 @@ export default async function PrintReportCardsPage({
 
   const students = await listReportStudents(school, { cohortId: cohort });
   const cards = [];
-  for (const student of students) {
-    const card = await buildStudentReportCard(student.id, term);
-    if (card) cards.push(card);
+  for (let offset = 0; offset < students.length; offset += 6) {
+    const batch = students.slice(offset, offset + 6);
+    const built = await Promise.all(
+      batch.map((student) => buildStudentReportCard(student.id, term)),
+    );
+    cards.push(...built.filter((card): card is NonNullable<typeof card> => card !== null));
   }
+  cards.sort((a, b) => a.student.className.localeCompare(b.student.className) || a.student.name.localeCompare(b.student.name));
 
   return (
-    <div className="report-card-print-root report-card-page bg-white">
+    <div className="report-card-print-root bg-white">
       <div className="print-hide flex items-center justify-between border-b border-border px-4 py-3">
         <p className="text-sm font-medium">
           {cards.length} report card{cards.length === 1 ? "" : "s"}
@@ -42,8 +46,10 @@ export default async function PrintReportCardsPage({
         <PrintButton />
       </div>
       {cards.map((card) => (
-        <div key={card.student.registrationNumber + card.student.name} className="report-card-page">
-          <ReportCardSheet card={card} />
+        <div key={card.student.registrationNumber + card.student.name} className="report-card-thumbnail">
+          <div className="report-card-page">
+            <ReportCardSheet card={card} />
+          </div>
         </div>
       ))}
     </div>

@@ -58,7 +58,10 @@ export function ImportsTab({
                 <div className="min-w-0">
                   <p className="text-sm font-medium">{cohort.label}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {cohort.grade} &bull; {cohort.combination.name} &bull;{" "}
+                    {cohort.grade} &bull;{" "}
+                    <span title={cohort.combinations.map((combination) => combination.name).join(", ")}>
+                      {cohort.combinations.map((combination) => combination.shortName || combination.name).join(", ")}
+                    </span>{" "}&bull;{" "}
                     {cohort.academicYear}/{cohort.academicYear + 1} &bull;{" "}
                     {cohort._count.members} students
                   </p>

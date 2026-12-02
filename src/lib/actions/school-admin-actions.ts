@@ -9,6 +9,8 @@ import { AuthError, requireUser, runAction } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { requireSchoolAdmin, requireSuperuser } from "@/lib/sdms/access";
 import { generateCourseCode, generateJoinCode, normalizeJoinCode } from "@/lib/sdms/codes";
+import { normalizeAlias } from "@/lib/sdms/import-normalization";
+import { subjectStreamSection } from "@/lib/sdms/subject-groups";
 import type { ActionState } from "@/lib/types";
 import { emailSchema, firstIssue } from "@/lib/validators";
 
@@ -270,9 +272,15 @@ export async function saveStreamCurriculumAction(
     }
     const combination = await prisma.combination.findFirst({
       where: { id: combinationId, schoolId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, shortName: true },
     });
     if (!combination) return { error: "That stream does not belong to this school" };
+    const nonSubjectLabels = new Set([combination.name, combination.shortName].map(normalizeAlias));
+    if (parsed.data.some((subject) =>
+      /^s[1-6]$/i.test(subject.name) || nonSubjectLabels.has(normalizeAlias(subject.name)),
+    )) {
+      return { error: "A class or stream name cannot be saved as a subject" };
+    }
     const school = await prisma.school.findUnique({
       where: { id: schoolId },
       select: { reportCardSettings: true },
@@ -299,6 +307,13 @@ export async function saveStreamCurriculumAction(
       })) as Array<{ id: string; cohortId: string | null }>;
       for (const streamCourse of streamCourses) {
         if (!streamCourse.cohortId) continue;
+        const allStreamCourses = (await tx.course.findMany({
+          where: { cohortId: streamCourse.cohortId, kind: "STREAM", archived: false },
+          select: { combination: { select: { name: true } } },
+        })) as Array<{ combination: { name: string } | null }>;
+        const allStreamNames = new Set(
+          allStreamCourses.map((stream) => stream.combination?.name).filter((name): name is string => Boolean(name)),
+        );
         const students = (await tx.enrollment.findMany({
           where: { courseId: streamCourse.id, role: "STUDENT", active: true },
           select: { userId: true },
@@ -309,15 +324,18 @@ export async function saveStreamCurriculumAction(
             select: { id: true, code: true, section: true },
           })) as { id: string; code: string; section: string | null } | null;
           const streamNames = new Set(
-            (existing?.section ?? "").split(",").map((name) => name.trim()).filter(Boolean),
+            existing?.section === "All streams"
+              ? [...allStreamNames]
+              : (existing?.section ?? "").split(",").map((name) => name.trim()).filter(Boolean),
           );
           streamNames.add(combination.name);
+          const section = subjectStreamSection(streamNames, allStreamNames);
           const course = existing
             ? await tx.course.update({
                 where: { id: existing.id },
                 data: {
                   name: subject.name,
-                  section: [...streamNames].join(", "),
+                  section,
                   combinationId: streamNames.size === 1 ? combinationId : null,
                 },
                 select: { id: true, code: true },
@@ -330,7 +348,7 @@ export async function saveStreamCurriculumAction(
                   kind: "SUBJECT",
                   name: subject.name,
                   subject: subject.name,
-                  section: combination.name,
+                  section,
                   code: generateCourseCode("SUBJECT"),
                   teacherId: actor.user.id,
                 },

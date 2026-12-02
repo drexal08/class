@@ -15,6 +15,7 @@ import {
   readReportCardSettings,
   readSchoolReportCardSettings,
   REPORT_COLUMNS,
+  reportTeacherLabel,
   subjectAverage,
   type ReportCard,
   type ReportCardSettings,
@@ -54,7 +55,7 @@ type StudentCourseRow = {
     name: string;
     subject: string | null;
     kind: "SUBJECT" | "HOMEROOM" | "STREAM";
-    combination: { name: string } | null;
+    combination: { name: string; shortName: string } | null;
     cohort: { label: string; grade: string } | null;
   };
 };
@@ -292,13 +293,12 @@ async function courseMarksFor(
   return {
     id: course.id,
     name: course.name,
-    teacher: course.teacher.displayName ??
-      course.teacher.nameAsImported ??
-      course.teacher.email ??
-      course.enrollments[0]?.user.displayName ??
-      course.enrollments[0]?.user.nameAsImported ??
-      course.enrollments[0]?.user.email ??
-      "",
+    teacher: reportTeacherLabel(
+      course.teacher.displayName ||
+        course.teacher.nameAsImported ||
+        course.enrollments[0]?.user.displayName ||
+        course.enrollments[0]?.user.nameAsImported,
+    ),
     columns,
     classColumns,
   };
@@ -405,7 +405,7 @@ export async function buildStudentReportCard(
           name: true,
           subject: true,
           kind: true,
-          combination: { select: { name: true } },
+          combination: { select: { name: true, shortName: true } },
           cohort: { select: { label: true, grade: true } },
         },
       },
@@ -414,6 +414,10 @@ export async function buildStudentReportCard(
 
   const schoolId = term.schoolId ?? (await schoolIdForStudent(studentId));
   const reference = await subjectReferenceFor(studentId, cohort?.cohort ?? null);
+  const streamName = enrollments.find(({ course }) =>
+    course.kind === "STREAM" && course.combination &&
+    (course.name === course.combination.name || course.subject === course.combination.name),
+  )?.course.combination?.shortName;
 
   /**
    * One row per subject. Two active classes with the same name (an old stream
@@ -485,7 +489,7 @@ export async function buildStudentReportCard(
     student: {
       name: student.displayName ?? student.nameAsImported ?? student.email,
       registrationNumber: student.studentCode ?? "—",
-      className: cohort?.cohort.label ?? "—",
+      className: [cohort?.cohort.label, streamName].filter(Boolean).join(" · ") || "—",
       year: `${term.academicYear} - ${term.name.toUpperCase()}`,
     },
     term: {

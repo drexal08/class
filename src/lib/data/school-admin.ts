@@ -3,6 +3,7 @@ import "server-only";
 import { requireAdmin, requireUser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import type { PlatformSchoolView } from "@/lib/data/platform-types";
+import { normalizeAlias } from "@/lib/sdms/import-normalization";
 import {
   requireSchoolAdmin,
   requireSuperuser,
@@ -159,16 +160,69 @@ export async function getSchoolAdminOverview(schoolId: string) {
     },
   });
   if (!school) return null;
-  const courseSubjects = (await prisma.course.findMany({
+  type CohortOverview = {
+    id: string;
+    label: string;
+    grade: string;
+    academicYear: number;
+    combination: { id: string; name: string; shortName: string; stream: string | null };
+    joinCodes: Array<{ code: string }>;
+    _count: { members: number; courses: number };
+  };
+  const cohortList = school.cohorts as CohortOverview[];
+  const [courseSubjectsResult, cohortStreamCoursesResult] = await Promise.all([prisma.course.findMany({
     where: { schoolId, archived: false, kind: "SUBJECT", subject: { not: null } },
     select: { subject: true, combination: { select: { name: true } } },
     distinct: ["subject"],
     orderBy: { subject: "asc" },
-  })) as Array<{ subject: string | null; combination: { name: string } | null }>;
+  }), prisma.course.findMany({
+    where: {
+      cohortId: { in: cohortList.map((cohort) => cohort.id) },
+      archived: false,
+      kind: "STREAM",
+      combinationId: { not: null },
+    },
+    select: {
+      cohortId: true,
+      combination: { select: { id: true, name: true, shortName: true, stream: true } },
+    },
+    distinct: ["cohortId", "combinationId"],
+    orderBy: [{ combination: { stream: "asc" } }, { combination: { name: "asc" } }],
+  })]);
+  const courseSubjects = courseSubjectsResult as Array<{ subject: string | null; combination: { name: string } | null }>;
+  const cohortStreamCourses = cohortStreamCoursesResult as Array<{
+    cohortId: string | null;
+    combination: { id: string; name: string; shortName: string; stream: string | null } | null;
+  }>;
+  const streamsByCohort = new Map<string, Array<{ id: string; name: string; shortName: string; stream: string | null }>>();
+  for (const course of cohortStreamCourses) {
+    if (!course.cohortId || !course.combination) continue;
+    const combination = course.combination;
+    const streams = streamsByCohort.get(course.cohortId) ?? [];
+    if (!streams.some((stream) => stream.id === combination.id)) {
+      streams.push(combination);
+      streamsByCohort.set(course.cohortId, streams);
+    }
+  }
+  const nonSubjectLabels = new Set([
+    ...school.combinations.flatMap((combination: { name: string; shortName: string }) => [combination.name, combination.shortName]),
+    ...cohortList.flatMap((cohort) => [cohort.label, cohort.grade]),
+  ].map(normalizeAlias));
   return {
     ...school,
+    cohorts: cohortList.map((cohort) => ({
+      ...cohort,
+      combinations: streamsByCohort.get(cohort.id)?.length
+        ? streamsByCohort.get(cohort.id)!
+        : [cohort.combination],
+    })),
     courseSubjects: courseSubjects
-      .filter((course) => course.subject && course.subject !== course.combination?.name)
+      .filter((course) => {
+        const subject = course.subject?.trim();
+        return Boolean(subject) &&
+          !/^s[1-6]$/i.test(subject!) &&
+          !nonSubjectLabels.has(normalizeAlias(subject!));
+      })
       .map((course) => course.subject!)
       .sort((a, b) => a.localeCompare(b)),
   };

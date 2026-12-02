@@ -136,6 +136,27 @@ describe("SDMS workbook parser", () => {
     assert.ok(result.warnings.some((warning) => warning.message.includes("inherited from another sheet")));
   });
 
+  it("reads a repeated YEAR label on every stream sheet without inheritance warnings", async () => {
+    const input = await workbookBuffer((workbook) => {
+      for (const [index, name] of ["S4 MS1", "S4 MS2", "S4 A&H"].entries()) {
+        const sheet = workbook.addWorksheet(name);
+        sheet.getCell("A1").value = "YEAR: 2026/2027";
+        sheet.getCell("A2").value = "Grade: S4";
+        sheet.getCell("A3").value = `Combination: ${name.slice(3)}`;
+        sheet.getRow(5).values = ["Student Code", "Names"];
+        sheet.getRow(6).values = [`0012345${index}`, "Student Name"];
+      }
+    });
+
+    const result = await parseWorkbook(input, "combined-s4.xlsx");
+    assert.equal(result.sheets.length, 3);
+    assert.ok(result.sheets.every((sheet) => sheet.academicYear.startYear === 2026));
+    assert.equal(
+      result.warnings.some((warning) => warning.message.includes("inherited from another sheet")),
+      false,
+    );
+  });
+
   it("rejects legacy xls files instead of parsing them as xlsx", async () => {
     await assert.rejects(
       parseWorkbook(Buffer.from("not a workbook"), "students.xls"),

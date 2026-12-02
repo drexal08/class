@@ -15,10 +15,12 @@ export const metadata: Metadata = { title: "Calendar" };
 export const dynamic = "force-dynamic";
 
 export default async function CalendarPage() {
-  const [items, schedule] = await Promise.all([
+  const [calendar, schedule] = await Promise.all([
     getCalendarItems(),
     getUserSchedule(),
   ]);
+  const { items, viewer } = calendar;
+  const isTeacher = viewer === "TEACHER";
 
   // Only days that actually have a lesson, so an empty week stays short.
   const week = groupByWeekday(schedule.slots).filter(
@@ -39,7 +41,9 @@ export default async function CalendarPage() {
     <div className="container-feed py-8">
       <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Every dated item across your active classes, in order.
+        {isTeacher
+          ? "Due dates for work you assign across your classes, in order."
+          : "Assignment due dates across your active classes, in order."}
       </p>
 
       {items.length === 0 ? (
@@ -47,7 +51,9 @@ export default async function CalendarPage() {
           className="mt-8"
           icon={CalendarDays}
           title="Nothing scheduled"
-          description="Work with a due date will appear here automatically."
+          description={isTeacher
+            ? "Due dates for assignments you give your students will appear here."
+            : "Work assigned to you with a due date will appear here."}
         />
       ) : (
         <div className="mt-8 space-y-8">
@@ -96,7 +102,7 @@ export default async function CalendarPage() {
                             </span>
                           </span>
 
-                          {status && (
+                          {!isTeacher && status && (
                             <Badge
                               variant="outline"
                               className={cn("shrink-0", SUBMISSION_TONES[status])}

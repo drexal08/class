@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ReportCardSheet } from "@/components/school/report-card-sheet";
+import { ReportCardPreviewViewport } from "@/components/school/report-card-preview-viewport";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/guards";
@@ -38,8 +38,12 @@ export default async function BridgeReportCardPage() {
   }
 
   return (
-    <div className="report-card-print-root report-card-page bg-white p-2">
-      <ReportCardSheet card={card} />
-    </div>
+    <ReportCardPreviewViewport
+      card={card}
+      topOffset={56}
+      fitHeightPoints={612}
+      zoom={1}
+      closeHref="/bridge"
+    />
   );
 }

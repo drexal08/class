@@ -141,12 +141,12 @@ export function ReportCardSheet({
           >
             <span
               style={{
-                transform: "rotate(-38deg)",
+                transform: "rotate(-35deg)",
                 color: "rgba(80, 80, 80, 0.11)",
                 fontFamily: "Arial, sans-serif",
-                fontSize: "132pt",
+                fontSize: "110pt",
                 fontWeight: 700,
-                letterSpacing: "8pt",
+                letterSpacing: "4pt",
                 whiteSpace: "nowrap",
                 width: "max-content",
               }}

@@ -28,6 +28,7 @@ export async function GET(_request: Request, context: RouteContext) {
       id: true,
       user: {
         select: {
+          id: true,
           displayName: true,
           nameAsImported: true,
           studentCode: true,
@@ -37,11 +38,30 @@ export async function GET(_request: Request, context: RouteContext) {
   })) as Array<{
     id: string;
     user: {
+      id: string;
       displayName: string | null;
       nameAsImported: string | null;
       studentCode: string | null;
     };
   }>;
+
+  const userIds = members.map((member) => member.user.id);
+  const streamEnrollments = userIds.length
+    ? await prisma.enrollment.findMany({
+        where: {
+          role: "STUDENT",
+          active: true,
+          userId: { in: userIds },
+          course: { cohortId, kind: "STREAM", combinationId: { not: null } },
+        },
+        select: { userId: true, course: { select: { combination: { select: { name: true, shortName: true } } } } },
+      })
+    : [];
+  const streamByUserId = new Map<string, string>();
+  for (const enrollment of streamEnrollments) {
+    const combination = enrollment.course.combination;
+    if (combination) streamByUserId.set(enrollment.userId, combination.shortName || combination.name);
+  }
 
   return NextResponse.json(
     members.map((member) => ({
@@ -52,6 +72,7 @@ export async function GET(_request: Request, context: RouteContext) {
         member.user.studentCode ??
         "Unnamed student",
       code: member.user.studentCode,
+      stream: streamByUserId.get(member.user.id) ?? "Unassigned",
     })),
   );
 }

@@ -17,6 +17,7 @@ import {
 } from "@/lib/sdms/import-normalization";
 import { importSheetStudents, inChunks } from "@/lib/sdms/import-students";
 import { stageNameMatchedGoogleAccounts } from "@/lib/sdms/auto-merge";
+import { isCohortOrStreamLabel, subjectStreamSection } from "@/lib/sdms/subject-groups";
 import { readSchoolReportCardSettings, type CurriculumSubject } from "@/lib/school/report-card";
 import type { ParsedCohortSheet, WorkbookIssue } from "@/lib/sdms/workbook-parser";
 
@@ -59,7 +60,7 @@ type CohortRow = {
 
 type CourseRow = { id: string; code: string };
 
-type StreamRow = { id: string; name: string };
+type StreamRow = { id: string; name: string; shortName: string };
 
 type SubjectStreamGroup = { subject: string; streams: string[] };
 
@@ -82,6 +83,7 @@ function subjectStreamGroups(
   if (!level) return [];
 
   const groups = new Map<string, { subject: string; streams: Set<string> }>();
+  const streamNames = [...streams.values()].flatMap((stream) => [stream.name, stream.shortName]);
   for (const sheet of sheets) {
     const stream = streams.get(sheet.combination);
     const saved = stream ? curriculum[stream.id] : undefined;
@@ -95,6 +97,7 @@ function subjectStreamGroups(
         }))
       : []);
     for (const subject of subjects) {
+      if (isCohortOrStreamLabel(subject.name, grade, grade, streamNames)) continue;
       const key = normalizeAlias(subject.name);
       const group = groups.get(key) ?? {
         subject: subject.name,
@@ -167,7 +170,7 @@ export async function importCohort(
         shortName: sheet.combination.slice(0, 20),
       },
       update: {},
-      select: { id: true, name: true },
+      select: { id: true, name: true, shortName: true },
     })) as StreamRow;
     await prisma.combinationAlias.upsert({
       where: {
@@ -383,6 +386,30 @@ export async function importCohort(
     });
   }
 
+  const streamLabels = [...streams.values()].flatMap((stream) => [stream.name, stream.shortName]);
+  const legacyNonSubjectCourses = (await prisma.course.findMany({
+    where: { cohortId: cohort.id, kind: "SUBJECT", archived: false },
+    select: { id: true, subject: true },
+  })) as Array<{ id: string; subject: string | null }>;
+  const invalidSubjectCourseIds = legacyNonSubjectCourses
+    .filter((course) => course.subject && isCohortOrStreamLabel(
+      course.subject,
+      cohort.grade,
+      cohort.label,
+      streamLabels,
+    ))
+    .map((course) => course.id);
+  if (invalidSubjectCourseIds.length > 0) {
+    await prisma.course.updateMany({
+      where: { id: { in: invalidSubjectCourseIds } },
+      data: { archived: true },
+    });
+    await prisma.enrollment.updateMany({
+      where: { courseId: { in: invalidSubjectCourseIds }, active: true },
+      data: { active: false, leftAt: new Date() },
+    });
+  }
+
   if (isCornerstone || hasSchoolCurriculum) {
     const subjectGroups = subjectStreamGroups(sheets, cohort.grade, streams, curriculum, isCornerstone);
     for (const group of subjectGroups) {
@@ -396,13 +423,14 @@ export async function importCohort(
         select: { id: true, code: true },
       })) as CourseRow | null;
       const singleStreamId = streamRows.length === 1 ? streamRows[0]?.id : null;
+      const section = subjectStreamSection(group.streams, streams.keys());
       const course = existing
         ? ((await prisma.course.update({
             where: { id: existing.id },
             data: {
               name: group.subject,
               combinationId: singleStreamId,
-              section: group.streams.join(", "),
+              section,
             },
             select: { id: true, code: true },
           })) as CourseRow)
@@ -414,7 +442,7 @@ export async function importCohort(
               kind: "SUBJECT",
               name: group.subject,
               subject: group.subject,
-              section: group.streams.join(", "),
+              section,
               code: generateCourseCode("SUBJECT"),
               teacherId: actorId,
             },
@@ -603,6 +631,10 @@ export async function importCohort(
       )
       .map((warning) => warning.message),
     roster: Array.from(classCodes),
+    streamRoster: sheets.map((sheet) => ({
+      combination: sheet.combination,
+      studentCodes: sheet.students.map((student) => student.code),
+    })),
     errors,
     passwordPolicy: cohort.passwordPolicy,
   };

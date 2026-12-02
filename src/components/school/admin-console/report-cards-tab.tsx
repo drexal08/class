@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Eye, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,7 @@ export function ReportCardsTab({
   cohorts: Cohort[];
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
   const [termId, setTermId] = useState(terms[0]?.id ?? "");
   const [studentId, setStudentId] = useState(students[0]?.id ?? "");
   const [cohortId, setCohortId] = useState("");
@@ -49,6 +50,12 @@ export function ReportCardsTab({
   const selectedCohortId = cohorts.some((cohort) => cohort.id === cohortId)
     ? cohortId
     : "";
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const frame = requestAnimationFrame(() => setPreviewReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [previewOpen]);
 
   const previewUrl = useMemo(() => {
     if (!selectedTermId || !selectedStudentId) return "";
@@ -147,13 +154,19 @@ export function ReportCardsTab({
         </div>
       </Panel>
 
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+      <Dialog
+        open={previewOpen}
+        onOpenChange={(open) => {
+          setPreviewOpen(open);
+          if (!open) setPreviewReady(false);
+        }}
+      >
         <DialogContent
           className="!inset-0 !left-0 !top-0 !grid-rows-[1fr] !gap-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !rounded-none !border-0 !p-0 data-[state=open]:animate-none data-[state=closed]:animate-none"
         >
           <DialogTitle className="sr-only">Report card preview</DialogTitle>
           <iframe
-            src={previewUrl}
+            src={previewReady ? previewUrl : "about:blank"}
             title="Report card preview"
             className="h-full min-h-0 w-full border-0 bg-white"
           />

@@ -32,6 +32,7 @@ export interface Cohort {
   label: string;
   grade: string;
   combination: { id: string; name: string };
+  combinations: Combination[];
   academicYear: number;
   _count: { members: number; courses: number };
   joinCodes: Array<{ code: string }>;

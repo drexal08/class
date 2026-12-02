@@ -130,9 +130,10 @@ export async function getTeacherTodo() {
   };
 }
 
-/** Every dated item across a user's active classes, for the calendar. */
-export async function getCalendarItems(): Promise<
-  Array<{
+/** Dated assignments for the classes a student studies or a teacher owns. */
+export async function getCalendarItems(): Promise<{
+  viewer: "TEACHER" | "STUDENT";
+  items: Array<{
     id: string;
     title: string;
     dueDate: Date | null;
@@ -144,18 +145,19 @@ export async function getCalendarItems(): Promise<
       accent: string;
     };
     submissions: Array<{ status: import("@/generated/prisma/client").$Enums.SubmissionState }>;
-  }>
-> {
+  }>;
+}> {
   const user = await getCurrentUser();
-  if (!user) return [];
+  if (!user) return { viewer: "STUDENT", items: [] };
+  const viewer = user.role === "TEACHER" ? "TEACHER" : "STUDENT";
 
-  return prisma.assignment.findMany({
+  const items = await prisma.assignment.findMany({
     where: {
       dueDate: { not: null },
       published: true,
       course: {
         archived: false,
-        enrollments: { some: { userId: user.id } },
+        enrollments: { some: { userId: user.id, role: viewer } },
       },
     },
     orderBy: { dueDate: "asc" },
@@ -172,4 +174,5 @@ export async function getCalendarItems(): Promise<
       },
     },
   });
+  return { viewer, items };
 }

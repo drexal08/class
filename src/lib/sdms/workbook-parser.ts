@@ -101,13 +101,14 @@ function buildGrid(sheet: ExcelJS.Worksheet): { grid: Grid; cells: number } {
   return { grid, cells };
 }
 
-const METADATA_PATTERN = /^\s*(school|grade|combination|class|academic\s*year)\b\s*:?[ \t]*(.*)$/i;
+const METADATA_PATTERN = /^\s*(school|grade|combination|class|academic\s*year|year)\b\s*:?[ \t]*(.*)$/i;
 const METADATA_KEYS: Record<string, MetadataField> = {
   school: "schoolName",
   grade: "grade",
   combination: "combination",
   class: "classLabel",
   academicyear: "academicYear",
+  year: "academicYear",
 };
 
 function readMetadata(grid: Grid): {
