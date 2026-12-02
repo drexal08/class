@@ -41,8 +41,7 @@ export default async function BridgeReportCardPage() {
     <ReportCardPreviewViewport
       card={card}
       topOffset={56}
-      fitHeightPoints={612}
-      zoom={1}
+      zoom={1.05}
       closeHref="/bridge"
     />
   );

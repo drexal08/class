@@ -36,20 +36,20 @@ const BOOKMARKLET_SOURCE = String.raw`
 
   var panel = document.createElement("div");
   panel.id = PANEL_ID;
-  panel.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483647;width:min(340px,calc(100vw - 36px));padding:16px 18px;border-radius:16px;background:#0f231c;color:#f7f4ea;font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.35)";
+  panel.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483647;width:min(340px,calc(100vw - 36px));padding:16px 18px;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;color:#0f172a;font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;box-shadow:0 8px 24px rgba(15,23,42,.14)";
   var heading = document.createElement("p");
   heading.textContent = "CLA BRIDGE";
-  heading.style.cssText = "margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#8fd3b6";
+  heading.style.cssText = "margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#64748b";
   var status = document.createElement("p");
   status.style.cssText = "margin:0;white-space:pre-line";
   status.textContent = "Preparing the import...";
   var meter = document.createElement("div");
-  meter.style.cssText = "height:5px;margin-top:12px;overflow:hidden;border-radius:999px;background:rgba(255,255,255,.18)";
+  meter.style.cssText = "height:5px;margin-top:12px;overflow:hidden;border-radius:999px;background:#e2e8f0";
   var meterFill = document.createElement("div");
-  meterFill.style.cssText = "height:100%;width:0;background:#8fd3b6;border-radius:inherit;transition:width .2s ease";
+  meterFill.style.cssText = "height:100%;width:0;background:#334155;border-radius:inherit;transition:width .2s ease";
   meter.appendChild(meterFill);
   var meterLabel = document.createElement("p");
-  meterLabel.style.cssText = "margin:5px 0 0;font-size:11px;color:#c8d5cf";
+  meterLabel.style.cssText = "margin:5px 0 0;font-size:11px;color:#64748b";
   meterLabel.textContent = "Waiting to start";
   panel.appendChild(heading);
   panel.appendChild(status);

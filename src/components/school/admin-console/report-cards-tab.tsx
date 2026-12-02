@@ -140,7 +140,7 @@ export function ReportCardsTab({
           {previewUrl ? (
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
               <Eye />
-              Preview report card
+              Open full-screen preview
             </Button>
           ) : terms.length === 0 ? (
             <p className="text-sm text-muted-foreground">
@@ -150,6 +150,17 @@ export function ReportCardsTab({
             <p className="text-sm text-muted-foreground">
               Add or import students before previewing a report card.
             </p>
+          ) : null}
+
+          {previewUrl ? (
+            <div className="overflow-hidden rounded-md border border-border bg-white">
+              <iframe
+                src={previewUrl}
+                title="Report card preview in school console"
+                loading="lazy"
+                className="h-[620px] w-full border-0 bg-white"
+              />
+            </div>
           ) : null}
         </div>
       </Panel>
