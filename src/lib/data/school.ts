@@ -1225,9 +1225,12 @@ export async function getTeacherSchoolTargets(schoolId: string) {
       ...cohort,
       courses: cohort.courses.map((course) => {
         const names = (course.section ?? "").split(",").map((name) => name.trim().toLocaleLowerCase("en"));
+        const appliesToAllStreams = course.section?.trim().toLocaleLowerCase("en") === "all streams";
         const eligibleStreams = course.kind === "STREAM"
           ? streams.filter((stream) => stream.id === course.id)
-          : streams.filter((stream) => stream.combination && names.includes(stream.combination.name.toLocaleLowerCase("en")));
+          : streams.filter((stream) => stream.combination && (
+              appliesToAllStreams || names.includes(stream.combination.name.toLocaleLowerCase("en"))
+            ));
         return {
           ...course,
           teacherAssigned: course.enrollments.length > 0 || course.teacherId === user.id,

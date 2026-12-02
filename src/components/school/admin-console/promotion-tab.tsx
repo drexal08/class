@@ -334,16 +334,49 @@ const RosterPicker = memo(function RosterPicker({
   selectedCount: number;
   onToggle: (studentId: string) => void;
 }) {
+  const groups = new Map<string, RosterStudent[]>();
+  for (const student of roster) {
+    const group = groups.get(student.stream) ?? [];
+    group.push(student);
+    groups.set(student.stream, group);
+  }
+
+  const toggleGroup = (students: RosterStudent[], checked: boolean) => {
+    // Toggle each member through the owner callback so the form remains the
+    // single source of truth for selection.
+    for (const student of students) {
+      if (selected.has(student.id) !== checked) onToggle(student.id);
+    }
+  };
+
   return (
-    <div className="max-h-72 space-y-1 overflow-y-auto rounded-md border border-border p-2" aria-label={`${selectedCount} students selected`}>
-      {roster.map((student) => (
-        <label key={student.id} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-secondary/50">
-          <Checkbox checked={selected.has(student.id)} onCheckedChange={() => onToggle(student.id)} />
-          <span className="min-w-0 flex-1 truncate">{student.name}</span>
-          {student.code ? <span className="text-xs text-muted-foreground">{student.code}</span> : null}
-          <span className="text-xs text-muted-foreground">{student.stream}</span>
-        </label>
-      ))}
+    <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border border-border p-2" aria-label={`${selectedCount} students selected`}>
+      {[...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([stream, students]) => {
+        const selectedInGroup = students.filter((student) => selected.has(student.id)).length;
+        return (
+          <details key={stream} open className="rounded border border-border">
+            <summary className="flex cursor-pointer list-none items-center gap-2 bg-secondary/40 px-2 py-2 text-sm font-medium">
+              <Checkbox
+                checked={selectedInGroup === 0 ? false : selectedInGroup === students.length ? true : "indeterminate"}
+                aria-label={`Select all ${students.length} students in ${stream}`}
+                onClick={(event) => event.stopPropagation()}
+                onCheckedChange={(checked) => toggleGroup(students, checked === true)}
+              />
+              <span className="min-w-0 flex-1 truncate">{stream}</span>
+              <span className="text-xs font-normal text-muted-foreground">{selectedInGroup}/{students.length}</span>
+            </summary>
+            <div className="space-y-0.5 p-1">
+              {students.map((student) => (
+                <label key={student.id} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-secondary/50">
+                  <Checkbox checked={selected.has(student.id)} onCheckedChange={() => onToggle(student.id)} />
+                  <span className="min-w-0 flex-1 truncate">{student.name}</span>
+                  {student.code ? <span className="text-xs text-muted-foreground">{student.code}</span> : null}
+                </label>
+              ))}
+            </div>
+          </details>
+        );
+      })}
     </div>
   );
 });

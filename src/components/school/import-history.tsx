@@ -25,7 +25,7 @@ interface ImportHistoryItem {
   skipped: number;
   warnings: string[];
   errors: string[];
-  streamGroups: Array<{ combination: string; students: number }>;
+  streamGroups: Array<{ combination: string; students: Array<{ name: string; code: string }> }>;
   passwordPolicy: string;
   createdAt: string;
   importer: {
@@ -160,10 +160,23 @@ export function ImportHistory({ cohortId }: { cohortId: string }) {
                         {item.skipped} skipped
                       </span>
                       <span>{item.passwordPolicy} password policy</span>
-                      {item.streamGroups.length > 0 && (
-                        <span>Streams: {item.streamGroups.map((group) => `${group.combination} (${group.students})`).join(" · ")}</span>
-                      )}
                     </p>
+                    {item.streamGroups.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {item.streamGroups.map((group) => (
+                          <details key={group.combination} className="rounded border border-border">
+                            <summary className="cursor-pointer bg-secondary/40 px-2 py-1.5 text-xs font-medium">
+                              {group.combination} <span className="font-normal text-muted-foreground">({group.students.length} students)</span>
+                            </summary>
+                            <ul className="grid gap-x-4 px-3 py-2 text-xs text-muted-foreground sm:grid-cols-2">
+                              {group.students.map((student) => (
+                                <li key={student.code} className="truncate">{student.name} <span className="font-mono">({student.code})</span></li>
+                              ))}
+                            </ul>
+                          </details>
+                        ))}
+                      </div>
+                    )}
                     <p className="mt-1 text-xs text-muted-foreground">
                       Imported by{" "}
                       {item.importer

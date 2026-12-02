@@ -73,6 +73,25 @@ export async function GET(
   const importerById = new Map<string, ImporterRow>(
     importers.map((user) => [user.id, user]),
   );
+  const allStudentCodes = [...new Set(imports.flatMap((item) =>
+    Array.isArray(item.streamRoster)
+      ? item.streamRoster.flatMap((group) =>
+          typeof group === "object" && group !== null && Array.isArray((group as { studentCodes?: unknown }).studentCodes)
+            ? (group as { studentCodes: unknown[] }).studentCodes.filter((code): code is string => typeof code === "string")
+            : [],
+        )
+      : [],
+  ))];
+  const rosterUsers = (allStudentCodes.length
+    ? await prisma.user.findMany({
+        where: { studentCode: { in: allStudentCodes } },
+        select: { studentCode: true, displayName: true, nameAsImported: true },
+      })
+    : []) as Array<{ studentCode: string | null; displayName: string | null; nameAsImported: string | null }>;
+  const studentByCode = new Map(rosterUsers.map((user) => [
+    user.studentCode,
+    user.displayName ?? user.nameAsImported ?? user.studentCode ?? "Unnamed student",
+  ]));
 
   return NextResponse.json(
     imports.map((item) => ({
@@ -101,7 +120,13 @@ export async function GET(
             typeof group === "object" && group !== null &&
             typeof (group as { combination?: unknown }).combination === "string" &&
             Array.isArray((group as { studentCodes?: unknown }).studentCodes),
-          ).map((group) => ({ combination: group.combination, students: group.studentCodes.length }))
+          ).map((group) => ({
+            combination: group.combination,
+            students: group.studentCodes.map((code) => ({
+              code,
+              name: studentByCode.get(code) ?? code,
+            })),
+          }))
         : [],
       importer: item.importedById
         ? (importerById.get(item.importedById) ?? null)

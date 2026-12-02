@@ -411,14 +411,31 @@ export async function createAssignmentGroupAction(
       select: { id: true, name: true },
     })) as Array<{ id: string; name: string }>;
     const combinationIdByName = new Map(combinations.map((combination) => [combination.name.toLocaleLowerCase("en"), combination.id]));
+    const courseCohortIds = [...new Set(courses.map((course) => course.cohortId).filter((id): id is string => Boolean(id)))];
+    const cohortStreams = courseCohortIds.length > 0
+      ? await prisma.course.findMany({
+          where: { cohortId: { in: courseCohortIds }, kind: "STREAM", archived: false, combinationId: { not: null } },
+          select: { cohortId: true, combinationId: true },
+        })
+      : [];
+    const streamIdsByCohort = new Map<string, Set<string>>();
+    for (const stream of cohortStreams) {
+      if (!stream.cohortId || !stream.combinationId) continue;
+      const ids = streamIdsByCohort.get(stream.cohortId) ?? new Set<string>();
+      ids.add(stream.combinationId);
+      streamIdsByCohort.set(stream.cohortId, ids);
+    }
     const chosenStreamIdsByCourse = new Map<string, string[]>();
     for (const course of courses) {
       const selected = selectedStreamsByCourse[course.id];
       if (selected === undefined) continue;
-      const names = course.kind === "STREAM" && course.combinationId
-        ? combinations.filter((combination) => combination.id === course.combinationId).map((combination) => combination.name)
-        : (course.section ?? "").split(",").map((name) => name.trim()).filter(Boolean);
-      const allowed = new Set(names.map((name) => combinationIdByName.get(name.toLocaleLowerCase("en"))).filter((id): id is string => Boolean(id)));
+      const sectionNames = (course.section ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+      const isAllStreams = course.section?.trim().toLocaleLowerCase("en") === "all streams";
+      const allowed = course.kind === "STREAM" && course.combinationId
+        ? new Set([course.combinationId])
+        : isAllStreams && course.cohortId
+          ? (streamIdsByCohort.get(course.cohortId) ?? new Set<string>())
+          : new Set(sectionNames.map((name) => combinationIdByName.get(name.toLocaleLowerCase("en"))).filter((id): id is string => Boolean(id)));
       if (selected.some((id) => !allowed.has(id))) return { error: "A selected stream does not belong to that subject class" };
       if (selected.length === 0) return { error: "Choose at least one stream for each selected class" };
       chosenStreamIdsByCourse.set(course.id, selected);

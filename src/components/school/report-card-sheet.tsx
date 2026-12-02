@@ -39,8 +39,8 @@ const PAGE_WIDTH = 792;
 const PAGE_HEIGHT = 612;
 
 /** The text ink of the template. */
-const INK = "#404040";
-/** Rules in the source form are black; the softer ink is used for text only. */
+const INK = "#000000";
+/** Rules and text in the printed report are true black. */
 const RULE_INK = "#000000";
 /** The fill of the header row and of the total, average and position rows. */
 const ROW_FILL = "#dfe3ee";

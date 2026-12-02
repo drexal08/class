@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { ReportCardSheet } from "@/components/school/report-card-sheet";
-import { PrintButton } from "@/components/school/print-button";
+import { ReportCardPrintViewer } from "@/components/school/report-card-print-viewer";
 import { buildStudentReportCard, listReportStudents } from "@/lib/data/report-card";
 import { requireSchoolAdmin } from "@/lib/sdms/access";
 
@@ -38,20 +37,6 @@ export default async function PrintReportCardsPage({
   cards.sort((a, b) => a.student.className.localeCompare(b.student.className) || a.student.name.localeCompare(b.student.name));
 
   return (
-    <div className="report-card-print-root bg-white">
-      <div className="print-hide flex items-center justify-between border-b border-border px-4 py-3">
-        <p className="text-sm font-medium">
-          {cards.length} report card{cards.length === 1 ? "" : "s"}
-        </p>
-        <PrintButton />
-      </div>
-      {cards.map((card) => (
-        <div key={card.student.registrationNumber + card.student.name} className="report-card-thumbnail">
-          <div className="report-card-page">
-            <ReportCardSheet card={card} />
-          </div>
-        </div>
-      ))}
-    </div>
+    <ReportCardPrintViewer cards={cards} />
   );
 }

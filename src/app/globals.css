@@ -337,26 +337,19 @@
   }
 
   .report-card-print-root {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 16px;
-    padding: 16px;
+    min-height: 100%;
+    background: #ffffff;
   }
 
-  .report-card-thumbnail {
-    width: 280px;
-    height: 216px;
+  .report-card-picker-thumbnail {
+    position: relative;
+    width: 100%;
     overflow: hidden;
-    border: 1px solid #cbd5e1;
     background: #fff;
-    box-shadow: 0 1px 3px rgb(15 23 42 / 10%);
   }
 
-  .report-card-thumbnail .report-card-page {
-    width: 1056px;
-    height: 816px;
-    transform: scale(0.265);
-    transform-origin: top left;
+  .report-card-print-pages {
+    display: none;
   }
 
   @media print {
@@ -374,13 +367,54 @@
     }
 
     .report-card-print-root {
-      display: block !important;
       position: absolute !important;
       top: 0 !important;
       left: 0 !important;
       width: 792pt !important;
+      min-height: 0 !important;
       margin: 0 !important;
       padding: 0 !important;
+      background: #ffffff !important;
+    }
+
+    .report-card-print-toolbar,
+    .report-card-print-screen {
+      display: none !important;
+    }
+
+    .report-card-print-pages {
+      display: block !important;
+      width: 792pt !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    .report-card-print-page {
+      box-sizing: border-box !important;
+      width: 792pt !important;
+      height: 612pt !important;
+      overflow: hidden !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      page-break-after: always;
+      break-after: page;
+      background: #ffffff !important;
+      color: #000000 !important;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    .report-card-print-page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    .report-card-print-page > article {
+      box-sizing: border-box !important;
+      width: 792pt !important;
+      height: 612pt !important;
+      margin: 0 !important;
+      color: #000000 !important;
     }
 
     .report-card-page {
@@ -388,30 +422,6 @@
       margin: 0 !important;
       max-width: none !important;
       width: 792pt !important;
-    }
-
-    .report-card-thumbnail {
-      width: 792pt !important;
-      height: 612pt !important;
-      overflow: visible !important;
-      border: 0 !important;
-      box-shadow: none !important;
-    }
-
-    .report-card-thumbnail:not(:last-child) {
-      page-break-after: always;
-      break-after: page;
-    }
-
-    .report-card-thumbnail .report-card-page {
-      width: 792pt !important;
-      height: 612pt !important;
-      transform: none !important;
-    }
-
-    .report-card-page + .report-card-page {
-      page-break-before: always;
-      break-before: page;
     }
 
     .print-hide {
