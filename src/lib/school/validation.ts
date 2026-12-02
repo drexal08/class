@@ -95,7 +95,7 @@ export const categoryInputSchema = z.object({
   name: z.string().trim().min(1, "Name the category").max(60),
   weight: z.coerce
     .number()
-    .int("Weights are whole percentages")
+    .multipleOf(0.1, "Weights can use up to one decimal place")
     .min(0, "Weights cannot be negative")
     .max(100, "A weight cannot exceed 100%"),
   /** Lesson credits, as the CLA Bridge scheme counts them. */
@@ -122,11 +122,11 @@ export const saveCategoriesSchema = z
       0,
     );
 
-    if (total !== 100) {
+    if (Math.round(total * 10) !== 1000) {
       ctx.addIssue({
         code: "custom",
         path: ["categories"],
-        message: `Weights must add up to exactly 100% (currently ${total}%)`,
+        message: `Weights must add up to exactly 100% (currently ${(Math.round(total * 10) / 10).toFixed(1)}%)`,
       });
     }
 

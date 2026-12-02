@@ -1,5 +1,9 @@
 import type { ReportCard } from "@/lib/school/report-card";
-import { REPORT_SCALE_TOP } from "@/lib/school/report-card-layout";
+import {
+  REPORT_NEXT_TERM_BASELINE,
+  REPORT_NEXT_TERM_FONT_SIZE,
+  REPORT_SCALE_TOP,
+} from "@/lib/school/report-card-layout";
 import {
   baselineStyle,
   ReportCardFrame,
@@ -55,7 +59,7 @@ export function ReportCardFooter({
     <>
       <p
         style={{
-          ...baselineStyle(430.9 + offset, 7.5),
+          ...baselineStyle(REPORT_NEXT_TERM_BASELINE + offset, REPORT_NEXT_TERM_FONT_SIZE),
           left: `${SCALE_LEFT}pt`,
           width: `${SCALE_WIDTH}pt`,
           textAlign: "center",

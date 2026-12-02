@@ -47,6 +47,10 @@ export type ReportCardTableLayout = {
 export const REPORT_SCALE_TOP = 433.8;
 /** The smallest gap the printed sheet keeps between the table and the scale. */
 export const REPORT_SCALE_CLEARANCE = 4.36;
+/** Baseline of the next-term note, measured on the source report sheet. */
+export const REPORT_NEXT_TERM_BASELINE = 430.9;
+export const REPORT_NEXT_TERM_FONT_SIZE = 7.5;
+export const REPORT_NEXT_TERM_CLEARANCE = 4;
 /** The height of one printed page: letter paper turned on its side. */
 export const REPORT_PAGE_HEIGHT = 612;
 /** Space available above the school heading on a tall card. */
@@ -92,7 +96,12 @@ export function reportCardFooterOffset(layout: ReportCardTableLayout): number {
     layout.bottom + REPORT_SCALE_CLEARANCE - REPORT_SCALE_TOP,
     0,
   );
-  return Math.max(layout.expandedBy, overflowShift);
+  const noteTop = REPORT_NEXT_TERM_BASELINE - 0.837 * REPORT_NEXT_TERM_FONT_SIZE;
+  const noteClearanceShift = Math.max(
+    layout.bottom + REPORT_NEXT_TERM_CLEARANCE - noteTop,
+    0,
+  );
+  return Math.max(layout.expandedBy, overflowShift, noteClearanceShift);
 }
 
 /**

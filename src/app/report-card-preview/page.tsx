@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
-import { ReportCardSheet } from "@/components/school/report-card-sheet";
+import { ReportCardPreviewViewport } from "@/components/school/report-card-preview-viewport";
 import { buildStudentReportCard, listReportStudents } from "@/lib/data/report-card";
 import { listSchoolTerms } from "@/lib/data/school-admin";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -27,10 +27,9 @@ export default async function ReportCardPreviewPage({
     school?: string;
     term?: string;
     student?: string;
-    scale?: string;
   }>;
 }) {
-  const { school, term, student, scale } = await searchParams;
+  const { school, term, student } = await searchParams;
   if (!school || !term || !student) notFound();
 
   const user = await getCurrentUser({ allowUnclaimed: true });
@@ -38,7 +37,6 @@ export default async function ReportCardPreviewPage({
     school,
     term,
     student,
-    ...(scale ? { scale } : {}),
   }).toString()}`;
   if (!user) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
   if (await getPendingClaim(user.id)) redirect("/welcome");
@@ -59,21 +57,5 @@ export default async function ReportCardPreviewPage({
   const card = await buildStudentReportCard(student, term);
   if (!card) notFound();
 
-  const factor = Number(scale);
-  const zoom = Number.isFinite(factor) && factor > 0 && factor <= 2 ? factor : 1;
-
-  return (
-    <div className="report-card-print-root report-card-page bg-white p-2">
-      <div
-        style={{
-          width: "792pt",
-          transform: `scale(${zoom})`,
-          transformOrigin: "top left",
-          marginBottom: `-${(1 - zoom) * 100}%`,
-        }}
-      >
-        <ReportCardSheet card={card} />
-      </div>
-    </div>
-  );
+  return <ReportCardPreviewViewport card={card} />;
 }

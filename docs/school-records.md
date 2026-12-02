@@ -195,7 +195,9 @@ scoped query (`where: { id, courseId }`) rather than checked after a lookup.
 Nine models were added, all additive:
 
 - `Term`
-- `GradeCategory` (unique per `courseId, termId, name`)
+- `GradeCategory` (unique per `courseId, termId, name`; supports one-decimal
+  percentage weights that total 100, including the Cornerstone assessment
+  scheme CAT 10, EUA 12.5, GW 2.5, MID/BOT/EOT 25 each)
 - `GradeItem` (unique per `courseId, termId, title, assessedOn`; `assignmentId`
   nullable unique)
 - `GradeScore` (nullable `score`; unique per `gradeItemId, studentId`)

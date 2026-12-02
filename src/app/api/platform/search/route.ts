@@ -5,7 +5,7 @@ import { requireSuperuser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 
 const searchSchema = z.object({
-  q: z.string().min(1).max(100),
+  q: z.string().max(100).default(""),
   type: z.enum(["all", "schools", "users", "cohorts", "courses"]).default("all"),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -30,17 +30,16 @@ export async function GET(request: Request) {
   }
 
   const { q, type, limit } = parsed.data;
-  const query = `%${q}%`;
 
   const results: Record<string, unknown[]> = {};
 
   if (type === "all" || type === "schools") {
     results.schools = await prisma.school.findMany({
       where: {
-        OR: [
-          { name: { contains: q, mode: "insensitive" } },
-          { slug: { contains: q, mode: "insensitive" } },
-        ],
+        ...(q ? { OR: [
+          { name: { contains: q, mode: "insensitive" as const } },
+          { slug: { contains: q, mode: "insensitive" as const } },
+        ] } : {}),
       },
       take: limit,
       select: {
@@ -57,11 +56,11 @@ export async function GET(request: Request) {
   if (type === "all" || type === "users") {
     results.users = await prisma.user.findMany({
       where: {
-        OR: [
-          { email: { contains: q, mode: "insensitive" } },
-          { displayName: { contains: q, mode: "insensitive" } },
-          { studentCode: { contains: q, mode: "insensitive" } },
-        ],
+        ...(q ? { OR: [
+          { email: { contains: q, mode: "insensitive" as const } },
+          { displayName: { contains: q, mode: "insensitive" as const } },
+          { studentCode: { contains: q, mode: "insensitive" as const } },
+        ] } : {}),
         archivedAt: null,
       },
       take: limit,
@@ -82,10 +81,10 @@ export async function GET(request: Request) {
   if (type === "all" || type === "cohorts") {
     results.cohorts = await prisma.cohort.findMany({
       where: {
-        OR: [
-          { label: { contains: q, mode: "insensitive" } },
-          { grade: { contains: q, mode: "insensitive" } },
-        ],
+        ...(q ? { OR: [
+          { label: { contains: q, mode: "insensitive" as const } },
+          { grade: { contains: q, mode: "insensitive" as const } },
+        ] } : {}),
         archivedAt: null,
       },
       take: limit,
@@ -104,11 +103,11 @@ export async function GET(request: Request) {
   if (type === "all" || type === "courses") {
     results.courses = await prisma.course.findMany({
       where: {
-        OR: [
-          { name: { contains: q, mode: "insensitive" } },
-          { code: { contains: q, mode: "insensitive" } },
-          { subject: { contains: q, mode: "insensitive" } },
-        ],
+        ...(q ? { OR: [
+          { name: { contains: q, mode: "insensitive" as const } },
+          { code: { contains: q, mode: "insensitive" as const } },
+          { subject: { contains: q, mode: "insensitive" as const } },
+        ] } : {}),
       },
       take: limit,
       select: {

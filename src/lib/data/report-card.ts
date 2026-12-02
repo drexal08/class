@@ -292,12 +292,13 @@ async function courseMarksFor(
   return {
     id: course.id,
     name: course.name,
-    teacher: course.enrollments[0]?.user.displayName ??
+    teacher: course.teacher.displayName ??
+      course.teacher.nameAsImported ??
+      course.teacher.email ??
+      course.enrollments[0]?.user.displayName ??
       course.enrollments[0]?.user.nameAsImported ??
       course.enrollments[0]?.user.email ??
-      course.teacher.displayName ??
-      course.teacher.nameAsImported ??
-      course.teacher.email,
+      "",
     columns,
     classColumns,
   };

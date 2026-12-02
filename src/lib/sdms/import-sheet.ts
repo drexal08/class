@@ -16,6 +16,7 @@ import {
   normalizeGrade,
 } from "@/lib/sdms/import-normalization";
 import { importSheetStudents, inChunks } from "@/lib/sdms/import-students";
+import { stageNameMatchedGoogleAccounts } from "@/lib/sdms/auto-merge";
 import { readSchoolReportCardSettings, type CurriculumSubject } from "@/lib/school/report-card";
 import type { ParsedCohortSheet, WorkbookIssue } from "@/lib/sdms/workbook-parser";
 
@@ -480,8 +481,15 @@ export async function importCohort(
           role: "TEACHER",
           assignedSubjects: { has: group.subject },
         },
+        orderBy: [{ decidedAt: "desc" }, { requestedAt: "asc" }],
         select: { userId: true },
       })) as Array<{ userId: string }>;
+      if (assignedTeachers[0]) {
+        await prisma.course.update({
+          where: { id: course.id },
+          data: { teacherId: assignedTeachers[0].userId },
+        });
+      }
       await inChunks(assignedTeachers, 10, async (teacher) => {
         await prisma.enrollment.upsert({
           where: { userId_courseId: { userId: teacher.userId, courseId: course.id } },
@@ -575,6 +583,11 @@ export async function importCohort(
     },
     update: { active: true, role: "TEACHER" },
   });
+
+  // A Google student account created before this roster can be linked to the
+  // SDMS-code account later, on the student's next sign-in. Only unique
+  // multi-part name matches are staged.
+  await stageNameMatchedGoogleAccounts(schoolId);
 
   // The same file imported twice updates the one snapshot rather than
   // stacking duplicate rows in the history.

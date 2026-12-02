@@ -52,7 +52,7 @@ const COLUMN_ALIASES: Record<string, string[]> = {
   CAT: ["cat", "continuousassessment", "continuousassessments"],
   GW: ["gw", "groupwork", "groupworks"],
   EUA: ["eua", "endofunitassessment", "unitassessment", "endofunit"],
-  MT: ["mt", "midterm", "midtermassessment"],
+  MT: ["mt", "mid", "midterm", "midtermassessment"],
   EOT: ["eot", "endofterm", "endoftermassessment", "final"],
 };
 

@@ -187,6 +187,8 @@ model User {
   schoolMemberships SchoolMember[]
   cohortMemberships CohortMember[]
   identities        AuthIdentity[]
+  pendingMergesAsPrimary   PendingAccountMerge[] @relation("PendingMergePrimary")
+  pendingMergesAsDuplicate PendingAccountMerge[] @relation("PendingMergeDuplicate")
 
   @@index([role])
   @@index([isAdmin])
@@ -218,6 +220,7 @@ model School {
   courses          Course[]
   terms            Term[]
   joinCodes        JoinCode[]
+  pendingAccountMerges PendingAccountMerge[]
   invites          SchoolInvite[]
   imports          CohortImport[]
   importPreviews   ImportPreview[]
@@ -430,6 +433,22 @@ model AuthIdentity {
 
   @@unique([provider, projectId, providerUid])
   @@index([userId])
+}
+
+model PendingAccountMerge {
+  id              String   @id @default(cuid())
+  schoolId        String
+  primaryUserId   String
+  duplicateUserId String
+  matchedName     String
+  createdAt       DateTime @default(now())
+
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  primary   User   @relation("PendingMergePrimary", fields: [primaryUserId], references: [id], onDelete: Cascade)
+  duplicate User   @relation("PendingMergeDuplicate", fields: [duplicateUserId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, primaryUserId, duplicateUserId])
+  @@index([duplicateUserId, createdAt])
 }
 
 model ClaimDispute {
@@ -998,7 +1017,7 @@ model GradeCategory {
   courseId String
   termId   String
   name     String
-  weight   Int
+  weight   Decimal @db.Decimal(5, 2)
   /// [+] Lesson credits, as the CLA Bridge scheme counts them (a core subject
   /// is 7, a subsidiary 3). Nullable: a category a teacher wrote by hand has
   /// no credits. The report card shows them when they are there.

@@ -1,0 +1,1 @@
+ALTER TABLE "GradeCategory" ALTER COLUMN "weight" TYPE DECIMAL(5,2) USING "weight"::DECIMAL(5,2);

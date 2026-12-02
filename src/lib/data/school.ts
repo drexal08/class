@@ -276,7 +276,7 @@ export async function getCourseGradebook(
 
   const weights: CategoryWeight[] = categories.map((category: { id: string; weight: number }) => ({
     id: category.id,
-    weight: category.weight,
+    weight: toNumber(category.weight) ?? 0,
   }));
 
   const entries: Array<GradeEntry & { studentId: string }> = gradesToEntries(
@@ -291,7 +291,7 @@ export async function getCourseGradebook(
     categories: categories.map((category: { id: string; name: string; weight: number; credits: number | null }) => ({
       id: category.id,
       name: category.name,
-      weight: category.weight,
+      weight: toNumber(category.weight) ?? 0,
       credits: category.credits,
     })),
     items: gradeItems,
@@ -366,7 +366,7 @@ export async function getStudentCourseMarks(
   const termItems = items.filter((item: { termId: string }) => item.termId === term.id);
   const termWeights = categories
     .filter((category: { termId: string }) => category.termId === term.id)
-    .map((category: { id: string; weight: number }) => ({ id: category.id, weight: category.weight }));
+    .map((category: { id: string; weight: number }) => ({ id: category.id, weight: toNumber(category.weight) ?? 0 }));
 
   const categoryNames = new Map(
     categories.map((category: { id: string; name: string }) => [category.id, category.name]),
@@ -782,7 +782,7 @@ export async function getCourseReports(courseId: string, termId?: string) {
 
   const weights: CategoryWeight[] = categories.map((category: { id: string; weight: number }) => ({
     id: category.id,
-    weight: category.weight,
+    weight: toNumber(category.weight) ?? 0,
   }));
 
   const entries: Array<GradeEntry & { studentId: string }> = items.flatMap(
@@ -962,7 +962,7 @@ export async function getStudentReportCard(termId: string) {
       entries,
       courseCategories.map((category: { id: string; weight: number }) => ({
         id: category.id,
-        weight: category.weight,
+        weight: toNumber(category.weight) ?? 0,
       })),
     );
 
@@ -1079,7 +1079,7 @@ export async function getStudentTermOverview(termId?: string) {
       })),
       courseCategories.map((category: { id: string; weight: number }) => ({
         id: category.id,
-        weight: category.weight,
+        weight: toNumber(category.weight) ?? 0,
       })),
     );
     averages.push(result.average);

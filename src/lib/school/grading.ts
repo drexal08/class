@@ -219,12 +219,12 @@ export function meanOfAverages(averages: Array<number | null>): number | null {
 
 /** True when the configured weights add up to a whole 100. */
 export function weightsTotal(weights: CategoryWeight[]): number {
-  return weights.reduce((sum, weight) => sum + weight.weight, 0);
+  return Math.round(weights.reduce((sum, weight) => sum + weight.weight, 0) * 10) / 10;
 }
 
 export function weightsAreValid(weights: CategoryWeight[]): boolean {
   if (weights.length === 0) return false;
-  if (weights.some((w) => !Number.isInteger(w.weight) || w.weight < 0)) {
+  if (weights.some((w) => !Number.isFinite(w.weight) || w.weight < 0 || Math.round(w.weight * 10) !== w.weight * 10)) {
     return false;
   }
   return weightsTotal(weights) === 100;

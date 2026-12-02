@@ -217,7 +217,7 @@ describe("weightsAreValid", () => {
     assert.equal(weightsAreValid([{ id: "a", weight: 99 }]), false);
   });
 
-  it("rejects negative or fractional weights", () => {
+  it("rejects negative weights and precision finer than one decimal", () => {
     assert.equal(
       weightsAreValid([
         { id: "a", weight: 110 },
@@ -227,11 +227,24 @@ describe("weightsAreValid", () => {
     );
     assert.equal(
       weightsAreValid([
-        { id: "a", weight: 99.5 },
-        { id: "b", weight: 0.5 },
+        { id: "a", weight: 99.95 },
+        { id: "b", weight: 0.05 },
       ]),
       false,
     );
+  });
+
+  it("accepts the report-card assessment weights to one decimal place", () => {
+    const assessmentWeights = [
+      { id: "cat", weight: 10 },
+      { id: "eua", weight: 12.5 },
+      { id: "gw", weight: 2.5 },
+      { id: "mid", weight: 25 },
+      { id: "bot", weight: 25 },
+      { id: "eot", weight: 25 },
+    ];
+    assert.equal(weightsTotal(assessmentWeights), 100);
+    assert.equal(weightsAreValid(assessmentWeights), true);
   });
 
   it("rejects an empty category set", () => {

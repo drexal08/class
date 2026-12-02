@@ -299,6 +299,16 @@ async function movePlainRelations(
     where: { userId: duplicate.id },
     data: { userId: primary.id },
   });
+  await tx.pendingAccountMerge.deleteMany({
+    where: {
+      OR: [
+        { primaryUserId: primary.id },
+        { duplicateUserId: primary.id },
+        { primaryUserId: duplicate.id },
+        { duplicateUserId: duplicate.id },
+      ],
+    },
+  });
 }
 
 /** The duplicate is archived rather than deleted. */

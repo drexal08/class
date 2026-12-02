@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { runAction } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { COHORT_DELETION_PHRASE } from "@/lib/sdms/deletion-phrases";
-import { requireCohortManager } from "@/lib/sdms/access";
+import { requireCohortOwner } from "@/lib/sdms/access";
 import type { ActionState } from "@/lib/types";
 
 /**
@@ -22,7 +23,7 @@ export async function deleteCohortAction(
 ): Promise<ActionState> {
   return runAction(async () => {
     const cohortId = String(formData.get("cohortId") ?? "");
-    const { cohort, user } = await requireCohortManager(cohortId);
+    const { cohort, user } = await requireCohortOwner(cohortId);
 
     const typed = String(formData.get("confirmation") ?? "")
       .trim()
@@ -36,22 +37,24 @@ export async function deleteCohortAction(
 
     // The homeroom course points back at the cohort, so that link is cleared
     // before the cohort goes.
-    await prisma.cohort.update({
-      where: { id: cohortId },
-      data: { homeroomCourseId: null },
-    });
-    await prisma.course.deleteMany({ where: { cohortId } });
-    await prisma.cohort.delete({ where: { id: cohortId } });
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.cohort.update({
+        where: { id: cohortId },
+        data: { homeroomCourseId: null },
+      });
+      await tx.course.deleteMany({ where: { cohortId } });
+      await tx.cohort.delete({ where: { id: cohortId } });
 
-    await prisma.auditEvent.create({
-      data: {
-        schoolId: cohort.schoolId,
-        actorId: user.id,
-        action: "COHORT_DELETED",
-        targetType: "Cohort",
-        targetId: cohortId,
-        metadata: { label: cohort.label, members, classes },
-      },
+      await tx.auditEvent.create({
+        data: {
+          schoolId: cohort.schoolId,
+          actorId: user.id,
+          action: "COHORT_DELETED",
+          targetType: "Cohort",
+          targetId: cohortId,
+          metadata: { label: cohort.label, members, classes },
+        },
+      });
     });
 
     revalidatePath("/admin");

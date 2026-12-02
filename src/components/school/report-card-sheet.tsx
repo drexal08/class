@@ -144,9 +144,9 @@ export function ReportCardSheet({
                 transform: "rotate(-38deg)",
                 color: "rgba(80, 80, 80, 0.11)",
                 fontFamily: "Arial, sans-serif",
-                fontSize: "144pt",
+                fontSize: "132pt",
                 fontWeight: 700,
-                letterSpacing: "12pt",
+                letterSpacing: "8pt",
                 whiteSpace: "nowrap",
                 width: "max-content",
               }}

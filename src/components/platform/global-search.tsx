@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BookOpen, Building2, GraduationCap, Loader2, Search, Users } from "lucide-react";
 
 import { Panel, PanelEmpty, PanelHeader, PanelRowLine } from "@/components/ui/panel";
@@ -67,14 +67,16 @@ export function GlobalSearch() {
   const [results, setResults] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestSequence = useRef(0);
 
-  async function handleSearch() {
-    const trimmed = query.trim();
-    if (!trimmed) return;
+  async function handleSearch(searchType = type, searchQuery = query) {
+    const trimmed = searchQuery.trim();
+    const requestId = requestSequence.current + 1;
+    requestSequence.current = requestId;
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ q: trimmed, type, limit: "25" });
+      const params = new URLSearchParams({ q: trimmed, type: searchType, limit: "25" });
       const response = await fetch(`/api/platform/search?${params.toString()}`);
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
@@ -82,12 +84,15 @@ export function GlobalSearch() {
         } | null;
         throw new Error(body?.error ?? `The search failed (${response.status})`);
       }
-      setResults((await response.json()) as SearchResult);
+      const nextResults = (await response.json()) as SearchResult;
+      if (requestSequence.current === requestId) setResults(nextResults);
     } catch (cause) {
-      setResults(null);
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (requestSequence.current === requestId) {
+        setResults(null);
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
     } finally {
-      setLoading(false);
+      if (requestSequence.current === requestId) setLoading(false);
     }
   }
 
@@ -101,9 +106,12 @@ export function GlobalSearch() {
         query={query}
         onQueryChange={setQuery}
         type={type}
-        onTypeChange={setType}
+        onTypeChange={(nextType) => {
+          setType(nextType);
+          void handleSearch(nextType, query);
+        }}
         loading={loading}
-        onSearch={() => void handleSearch()}
+        onSearch={() => void handleSearch(type, query)}
       />
 
       {error ? (
@@ -112,7 +120,7 @@ export function GlobalSearch() {
         </p>
       ) : null}
 
-      {results ? <SearchResults results={results} /> : <SearchIdle />}
+      {results ? <SearchResults results={resultsForType(results, type)} /> : <SearchIdle />}
     </Panel>
   );
 }
@@ -166,12 +174,17 @@ function SearchForm({
           </SelectContent>
         </Select>
       </div>
-      <Button onClick={onSearch} disabled={loading || !query.trim()}>
+      <Button onClick={onSearch} disabled={loading}>
         {loading ? <Loader2 className="animate-spin" /> : <Search />}
         Search
       </Button>
     </div>
   );
+}
+
+function resultsForType(results: SearchResult, type: SearchType): SearchResult {
+  if (type === "all") return results;
+  return { [type]: results[type] ?? [] };
 }
 
 /** What came back, grouped by the kind of thing it is. */

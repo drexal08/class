@@ -4,9 +4,13 @@ import { describe, it } from "node:test";
 import {
   DEFAULT_REPORT_CARD_SETTINGS,
   buildReportCard,
+  columnForCategory,
   subjectAverage,
 } from "./report-card";
 import {
+  REPORT_NEXT_TERM_BASELINE,
+  REPORT_NEXT_TERM_CLEARANCE,
+  REPORT_NEXT_TERM_FONT_SIZE,
   REPORT_PAGE_HEIGHT,
   REPORT_SCALE_CLEARANCE,
   REPORT_SCALE_TOP,
@@ -24,6 +28,10 @@ const student = {
 const term = { name: "Term 1", academicYear: "2026-2027", label: "Term 1" };
 
 describe("printed report-card averages", () => {
+  it("maps MID gradebook categories into the MT report-card column", () => {
+    assert.equal(columnForCategory("MID"), "MT");
+  });
+
   it("rounds subject averages to whole numbers", () => {
     assert.equal(subjectAverage({ BOT: 88.8 }), 89);
   });
@@ -126,6 +134,14 @@ describe("printed report-card averages", () => {
       tall.bottom + REPORT_SCALE_CLEARANCE <=
         REPORT_SCALE_TOP + reportCardFooterOffset(tall),
     );
+
+    const crowded = layoutReportCardTable(
+      Array.from({ length: 14 }, (_, index) => subject(`Subject ${index + 1}`, "Teacher")),
+      { top: 215.64, inset: 1.08 },
+    );
+    const offset = reportCardFooterOffset(crowded);
+    const noteTop = REPORT_NEXT_TERM_BASELINE + offset - 0.837 * REPORT_NEXT_TERM_FONT_SIZE;
+    assert.ok(noteTop >= crowded.bottom + REPORT_NEXT_TERM_CLEARANCE);
   });
 });
 

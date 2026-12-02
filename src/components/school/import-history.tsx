@@ -97,7 +97,7 @@ export function ImportHistory({ cohortId }: { cohortId: string }) {
         const url = window.URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = `credentials-${importId}.csv`;
+        anchor.download = `credentials-${importId}.xlsx`;
         anchor.click();
         window.URL.revokeObjectURL(url);
         toast.success("Credentials downloaded");

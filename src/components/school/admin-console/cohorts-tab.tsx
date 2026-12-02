@@ -18,7 +18,7 @@ export function CohortsTab({ cohorts }: { cohorts: Cohort[] }) {
     <Panel>
       <PanelHeader
         title={`Cohorts (${cohorts.length})`}
-        description="All cohorts in this school. Open one to see its roster and classes."
+        description="Open a cohort to see its roster and classes, or delete that cohort and its school roster memberships. User accounts remain available for other classes."
       />
       <PanelBody>
         {cohorts.map((cohort: Cohort) => (

@@ -82,11 +82,11 @@ export function CategoryWeightsForm({
 
   const weightsValid = namedRows.every((row) => {
     const value = Number(row.weight);
-    return Number.isInteger(value) && value >= 0 && value <= 100;
+    return Number.isFinite(value) && Math.round(value * 10) === value * 10 && value >= 0 && value <= 100;
   });
 
-  const valid =
-    namedRows.length > 0 && total === 100 && weightsValid;
+  const roundedTotal = Math.round(total * 10) / 10;
+  const valid = namedRows.length > 0 && roundedTotal === 100 && weightsValid;
 
   function update(key: string, patch: Partial<Row>) {
     setRows((current) =>
@@ -110,7 +110,7 @@ export function CategoryWeightsForm({
     });
   }
 
-  /** Fills the form with a CLA Bridge scheme, ready to save. */
+  /** Fills the form with the report card's assessment scheme. */
   function applyPreset(preset: CategoryPreset) {
     const filled = presetRows(preset);
     setRows(
@@ -121,10 +121,10 @@ export function CategoryWeightsForm({
             : Math.random().toString(36),
         name: row.name,
         weight: String(row.weight),
-        credits: row.credits,
+        credits: undefined,
       })),
     );
-    toast.success(`${preset.label} scheme applied`);
+    toast.success(`${preset.label} applied`);
   }
 
   return (
@@ -161,7 +161,7 @@ export function CategoryWeightsForm({
                 type="number"
                 min={0}
                 max={100}
-                step={1}
+                step={0.1}
                 inputMode="numeric"
                 value={row.weight}
                 onChange={(event) =>
@@ -217,15 +217,15 @@ export function CategoryWeightsForm({
               total === 100 ? "text-success" : "text-warning",
             )}
           >
-            Total {total}%
+            Total {Number.isInteger(roundedTotal) ? roundedTotal : roundedTotal.toFixed(1)}%
           </p>
           {!valid ? (
             <p className="text-xs text-muted-foreground">
               {namedRows.length === 0
                 ? "Name at least one category."
                 : !weightsValid
-                  ? "Weights must be whole numbers between 0 and 100."
-                  : `Weights must add up to 100% — ${total < 100 ? `${100 - total}% short` : `${total - 100}% over`}.`}
+                  ? "Weights must use up to one decimal place and stay between 0 and 100."
+                  : `Weights must add up to 100% — ${roundedTotal < 100 ? `${(100 - roundedTotal).toFixed(1)}% short` : `${(roundedTotal - 100).toFixed(1)}% over`}.`}
             </p>
           ) : null}
         </div>
@@ -273,7 +273,7 @@ function PresetPicker({
           className="absolute left-0 top-full z-20 mt-1 max-h-72 w-64 overflow-y-auto border border-border bg-card p-1 shadow-md"
         >
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
-            CLA Bridge schemes. Each subject keeps its lesson credits.
+            Assessment categories and weights matched to report-card marks.
           </p>
           {presets.map((preset) => (
             <button
@@ -288,7 +288,7 @@ function PresetPicker({
             >
               <span>{preset.label}</span>
               <span className="text-xs text-muted-foreground tabular-nums">
-                {preset.subjects.length}
+                {preset.categories.length}
               </span>
             </button>
           ))}

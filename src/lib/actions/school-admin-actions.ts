@@ -354,8 +354,16 @@ export async function saveStreamCurriculumAction(
           }
           const assignedTeachers = (await tx.schoolMember.findMany({
             where: { schoolId, status: "ACTIVE", role: "TEACHER", assignedSubjects: { has: subject.name } },
+            orderBy: [{ decidedAt: "desc" }, { requestedAt: "asc" }],
             select: { userId: true },
           })) as Array<{ userId: string }>;
+          const displayOwnerId = assignedTeachers[0]?.userId;
+          if (displayOwnerId) {
+            await tx.course.update({
+              where: { id: course.id },
+              data: { teacherId: displayOwnerId },
+            });
+          }
           for (const teacher of assignedTeachers) {
             await tx.enrollment.upsert({
               where: { userId_courseId: { userId: teacher.userId, courseId: course.id } },
@@ -423,6 +431,10 @@ export async function reviewTeacherJoinAction(
           where: { schoolId, subject: { in: subjects }, kind: "SUBJECT", archived: false },
           select: { id: true },
         })) as Array<{ id: string }>;
+        await tx.course.updateMany({
+          where: { id: { in: courses.map((course) => course.id) } },
+          data: { teacherId: member.userId },
+        });
         for (const course of courses) {
           await tx.enrollment.upsert({
             where: { userId_courseId: { userId: member.userId, courseId: course.id } },
@@ -476,15 +488,37 @@ export async function assignTeacherSubjectsAction(
       const removed = member.assignedSubjects.filter((subject) => !subjects.includes(subject));
       if (removed.length > 0) {
         const oldCourses = (await tx.course.findMany({
-          where: { schoolId, subject: { in: removed }, kind: "SUBJECT", teacherId: { not: member.userId } },
-          select: { id: true },
-        })) as Array<{ id: string }>;
+          where: { schoolId, subject: { in: removed }, kind: "SUBJECT", archived: false },
+          select: { id: true, subject: true },
+        })) as Array<{ id: string; subject: string | null }>;
         await tx.enrollment.updateMany({
           where: { userId: member.userId, role: "TEACHER", courseId: { in: oldCourses.map((course) => course.id) } },
           data: { active: false, leftAt: new Date() },
         });
+        for (const course of oldCourses) {
+          if (!course.subject) continue;
+          const replacement = await tx.schoolMember.findFirst({
+            where: {
+              schoolId,
+              userId: { not: member.userId },
+              status: "ACTIVE",
+              role: "TEACHER",
+              assignedSubjects: { has: course.subject },
+            },
+            orderBy: [{ decidedAt: "desc" }, { requestedAt: "asc" }],
+            select: { userId: true },
+          });
+          await tx.course.update({
+            where: { id: course.id },
+            data: { teacherId: replacement?.userId ?? actor.user.id },
+          });
+        }
       }
       for (const course of courses) {
+        await tx.course.update({
+          where: { id: course.id },
+          data: { teacherId: member.userId },
+        });
         await tx.enrollment.upsert({
           where: { userId_courseId: { userId: member.userId, courseId: course.id } },
           create: { userId: member.userId, courseId: course.id, role: "TEACHER", active: true },

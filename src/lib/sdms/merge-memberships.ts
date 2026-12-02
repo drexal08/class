@@ -159,13 +159,12 @@ export async function moveIdentities(
   });
 
   for (const identity of identities) {
-    const existing = await tx.authIdentity.findUnique({
+    const existing = await tx.authIdentity.findFirst({
       where: {
-        provider_projectId_providerUid: {
-          provider: identity.provider,
-          projectId: identity.projectId,
-          providerUid: identity.providerUid,
-        },
+        provider: identity.provider,
+        projectId: identity.projectId,
+        providerUid: identity.providerUid,
+        userId: primary.id,
       },
     });
     if (existing) {

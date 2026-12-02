@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Printer } from "lucide-react";
+import { Eye, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import type { ReportCardSettings } from "@/lib/school/report-card";
@@ -35,6 +36,7 @@ export function ReportCardsTab({
   students: Student[];
   cohorts: Cohort[];
 }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [termId, setTermId] = useState(terms[0]?.id ?? "");
   const [studentId, setStudentId] = useState(students[0]?.id ?? "");
   const [cohortId, setCohortId] = useState("");
@@ -52,7 +54,6 @@ export function ReportCardsTab({
     if (!selectedTermId || !selectedStudentId) return "";
     const params = new URLSearchParams({ school: schoolId, term: selectedTermId });
     params.set("student", selectedStudentId);
-    params.set("scale", "0.78");
     return `/report-card-preview?${params.toString()}`;
   }, [schoolId, selectedTermId, selectedStudentId]);
 
@@ -130,11 +131,10 @@ export function ReportCardsTab({
           </div>
 
           {previewUrl ? (
-            <iframe
-              src={previewUrl}
-              title="Report card preview"
-              className="h-[620px] w-full border border-border bg-white"
-            />
+            <Button variant="outline" onClick={() => setPreviewOpen(true)}>
+              <Eye />
+              Preview report card
+            </Button>
           ) : terms.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Create a term first: a report card belongs to a term.
@@ -146,6 +146,19 @@ export function ReportCardsTab({
           ) : null}
         </div>
       </Panel>
+
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent
+          className="!inset-0 !left-0 !top-0 !grid-rows-[1fr] !gap-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !rounded-none !border-0 !p-0 data-[state=open]:animate-none data-[state=closed]:animate-none"
+        >
+          <DialogTitle className="sr-only">Report card preview</DialogTitle>
+          <iframe
+            src={previewUrl}
+            title="Report card preview"
+            className="h-full min-h-0 w-full border-0 bg-white"
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

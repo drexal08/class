@@ -17,6 +17,7 @@ import {
 } from "@/lib/auth/identity";
 import { prisma } from "@/lib/prisma";
 import { accountRoleDecision } from "@/lib/rules";
+import { autoMergePendingGoogleStudent } from "@/lib/sdms/auto-merge";
 import { sessionSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
@@ -113,7 +114,7 @@ export async function signInWithFirebase(
   // uid does not. Without this the person lands on a brand-new account with
   // none of their school, classes or history, which reads as "my access was
   // taken away". The address identifies the account here.
-  const adopted =
+  let adopted =
     existing ??
     (await adoptAccountByEmail(
       decoded.uid,
@@ -133,6 +134,16 @@ export async function signInWithFirebase(
         { status: 401 },
       );
     }
+  }
+
+  if (
+    !options?.requiredStudentCode &&
+    adopted?.role === "STUDENT" &&
+    decoded.email_verified === true &&
+    decoded.firebase?.sign_in_provider === "google.com"
+  ) {
+    const rosterAccount = await autoMergePendingGoogleStudent(adopted.id);
+    if (rosterAccount) adopted = rosterAccount;
   }
 
   const decision = accountRoleDecision({
