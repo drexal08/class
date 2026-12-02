@@ -68,6 +68,9 @@ item closes.
   rule-to-rule pitches, so the frame must not be added again;
 - exposes `reportCardFooterOffset()` and `REPORT_SCALE_TOP` so the invariant is
   testable.
+- tall cards reclaim up to 56 pt from the whitespace above the school heading
+  before any remaining overflow is scaled down; cards that naturally fit keep
+  the reference geometry and 612 pt page size.
 
 Measured against `C:\Users\EKHS\Desktop\S4 Term one.pdf` (a JPEG-only PDF with
 no text layer) at 1.5 px/pt:
@@ -130,8 +133,9 @@ term, category and item. Still worth checking:
   narrow the fallback.
 - The reference is a raster, so its exact line breaks cannot be recovered; the
   remaining differences are the original's manually sized rows.
-- A card with many subjects grows `sheetHeight` past 612 pt and prints a second
-  page. Decide whether to warn, shrink, or split.
+- Tall cards now shift the whole composition up by at most 56 pt, then scale
+  only if the remaining height still exceeds 612 pt. The user should confirm
+  this behavior on the tall sample in a browser print preview.
 
 ### 4. Report-card data edge cases
 

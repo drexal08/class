@@ -49,6 +49,20 @@ export const REPORT_SCALE_TOP = 433.8;
 export const REPORT_SCALE_CLEARANCE = 4.36;
 /** The height of one printed page: letter paper turned on its side. */
 export const REPORT_PAGE_HEIGHT = 612;
+/** Space available above the school heading on a tall card. */
+export const REPORT_TOP_RECLAIM_MAX = 56;
+
+/**
+ * Tall cards first use the generous top margin, moving the whole composition
+ * upward. Only height that still overflows after reclaiming that space needs
+ * to be scaled down. Ordinary cards keep their original top margin.
+ */
+export function reportCardTopReclaim(naturalHeight: number): number {
+  if (!Number.isFinite(naturalHeight) || naturalHeight <= REPORT_PAGE_HEIGHT) {
+    return 0;
+  }
+  return Math.min(naturalHeight - REPORT_PAGE_HEIGHT, REPORT_TOP_RECLAIM_MAX);
+}
 
 /**
  * How much the sheet has to shrink to stay on one page.

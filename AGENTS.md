@@ -5,6 +5,11 @@ Firebase Auth/Admin, Pusher). This file is the shared memory for coding agents
 working on the repository; deeper product notes live in `README.md`,
 `SETUP.md` and `docs/`.
 
+Current status: `main` includes native Bridge, school-record, report-card,
+cohort-import, promotion, account-lifecycle and console work. See
+`docs/remaining-work.md` for work that still needs a signed-in browser or live
+service credentials. Run typecheck, lint and build after code changes.
+
 ## Commands
 
 ```bash
@@ -68,8 +73,9 @@ cannot drift.
 ## School records
 
 Terms, weighted grades, attendance, absence requests, the weekly timetable and
-report cards are native to LMS Core. There is no AcademicBridge dependency of any
-kind — do not add an import, sync, scrape, bookmarklet, embed or vendor call.
+report cards are native to LMS Core. School-record calculations must not read
+from AcademicBridge. The Bridge estimator has its own optional legacy marks
+import; keep that integration isolated from school records.
 
 - Domain rules and tests: `src/lib/school/*` (`grading`, `attendance`, `schedule`,
   `validation`)

@@ -51,16 +51,33 @@ the left, and grade, rubric breakdown and private comments on the right.
 **Grades** — a live gradebook with class averages, per-student overall
 percentages and CSV export. Students see only their own grades.
 
+**School records** — school terms, weighted gradebooks, attendance, absence
+requests, weekly timetables and printable report cards, with school-specific
+templates and publication controls.
+
 **Across classes** — a to-do list (assigned / missing / done for students, a
 review queue for teachers), a calendar of everything due, and a notification
 feed.
 
-**CLA Bridge** — a native report estimator tab for students and admins, with
-combination-aware weighting, assessment tables, target planning and a one-click
-AcademicBridge marks import. Data lives in PostgreSQL alongside the rest of LMS
-Core.
+**CLA Bridge** — a native report estimator for students and admins, with
+combination-aware weighting, assessment tables, target planning and an optional
+bookmarklet marks import. Legacy student data can be staged from Firestore and
+claimed by email when a student opens `/bridge`; deployments need the Bridge
+service-account credential for recovery. Bridge estimates live in PostgreSQL.
+
+**School administration** — school and cohort management, roster imports that
+keep streams in one grade cohort, student promotion, school invite codes,
+console dashboards and account self-deletion for teachers and students.
 
 **Admin** — institution-wide directory, statistics and role management.
+
+## Project status
+
+The current `main` branch builds with the repository's typecheck, lint and
+production build commands. See [the handover notes](./docs/remaining-work.md)
+for known verification gaps: signed-in workflows, real workbook imports,
+legacy-service credentials and final browser print fidelity. Build success does
+not replace those live checks.
 
 **SEO** — metadata with Open Graph and Twitter cards, a generated OG image,
 `sitemap.xml`, `robots.txt`, a web manifest and `SoftwareApplication` JSON-LD.

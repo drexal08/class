@@ -4,6 +4,7 @@ import {
   layoutReportCardTable,
   reportCardFooterOffset,
   reportCardScale,
+  reportCardTopReclaim,
   REPORT_TABLE_COLUMN_TEMPLATE,
   REPORT_TABLE_FONT_SIZES,
   REPORT_TABLE_ROW_HEIGHTS,
@@ -93,17 +94,19 @@ export function ReportCardSheet({
    * A class with many subjects makes the sheet taller than the paper. Scaling
    * the drawing keeps the card on one page; an ordinary card gets exactly 1.
    */
-  const scale = reportCardScale(sheetHeight);
-  const fitted = scale < 1;
+  const topReclaim = reportCardTopReclaim(sheetHeight);
+  const remainingHeight = sheetHeight - topReclaim;
+  const scale = reportCardScale(remainingHeight);
+  const adjusted = topReclaim > 0 || scale < 1;
 
   return (
     <article
       className={className}
       style={{
         width: `${PAGE_WIDTH}pt`,
-        height: fitted ? `${PAGE_HEIGHT}pt` : undefined,
-        minHeight: fitted ? undefined : `${sheetHeight}pt`,
-        overflow: fitted ? "hidden" : undefined,
+        height: adjusted ? `${PAGE_HEIGHT}pt` : undefined,
+        minHeight: adjusted ? undefined : `${sheetHeight}pt`,
+        overflow: adjusted ? "hidden" : undefined,
         position: "relative",
         margin: "0 auto",
         background: "#ffffff",
@@ -117,7 +120,9 @@ export function ReportCardSheet({
           position: "relative",
           width: `${PAGE_WIDTH}pt`,
           height: `${sheetHeight}pt`,
-          transform: fitted ? `scale(${scale})` : undefined,
+          transform: adjusted
+            ? `translateY(-${topReclaim * scale}pt) scale(${scale})`
+            : undefined,
           transformOrigin: "top center",
         }}
       >
