@@ -337,8 +337,26 @@
   }
 
   @media print {
+    body * {
+      visibility: hidden !important;
+    }
+
+    .report-card-print-root,
+    .report-card-print-root * {
+      visibility: visible !important;
+    }
+
     body {
       background: #ffffff;
+    }
+
+    .report-card-print-root {
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
     }
 
     .report-card-page {

@@ -66,6 +66,8 @@ export type LegacySourceReader = {
   authUserByEmail(
     email: string,
   ): Promise<{ uid: string; email: string | null; displayName: string | null } | null>;
+  /** The Firestore student document that stores this email, when present. */
+  studentUidByEmail?(email: string): Promise<string | null>;
   /** The Firebase Auth user with that id, if there is one. */
   authUserByUid(
     uid: string,
@@ -285,15 +287,16 @@ export async function readLegacyStudentByEmail(
   if (!address) return null;
 
   const authUser = await reader.authUserByEmail(address);
-  if (!authUser) return null;
+  const uid = authUser?.uid ?? (await reader.studentUidByEmail?.(address));
+  if (!uid) return null;
 
-  const student = await readLegacyStudentByUid(reader, authUser.uid);
+  const student = await readLegacyStudentByUid(reader, uid);
   if (!student) return null;
 
   return {
     ...student,
     email: student.email || address,
-    displayName: student.displayName ?? authUser.displayName ?? null,
+    displayName: student.displayName ?? authUser?.displayName ?? null,
   };
 }
 

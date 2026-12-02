@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { BridgeLevel, Prisma } from "@/generated/prisma/client";
+import { mergeLegacyEstimate } from "@/lib/bridge/claim-merge";
 import { pullLegacyStudentByEmail } from "@/lib/bridge/legacy-sync";
 import { prisma } from "@/lib/prisma";
 
@@ -135,7 +136,7 @@ export async function claimLegacyBridgeData(user: {
 
   let staged = await prisma.bridgeLegacyStudent.findUnique({
     where: { email },
-    select: { id: true, claimedAt: true },
+    select: { id: true, claimedAt: true, claimedByUserId: true },
   });
 
   if (!staged) {
@@ -149,11 +150,13 @@ export async function claimLegacyBridgeData(user: {
 
     staged = await prisma.bridgeLegacyStudent.findUnique({
       where: { email },
-      select: { id: true, claimedAt: true },
+      select: { id: true, claimedAt: true, claimedByUserId: true },
     });
   }
 
-  if (!staged || staged.claimedAt) return null;
+  if (!staged || (staged.claimedAt && staged.claimedByUserId !== user.id)) {
+    return null;
+  }
 
   try {
     return await claimLegacyRow(user, staged.id);
@@ -188,13 +191,17 @@ export async function claimLegacyRow(
         select: {
           id: true,
           claimedAt: true,
+          claimedByUserId: true,
           level: true,
           username: true,
           displayName: true,
           estimates: true,
         },
       });
-      if (!row || row.claimedAt) return null;
+      if (
+        !row ||
+        (row.claimedAt && row.claimedByUserId !== user.id)
+      ) return null;
 
       // The name the student had in the standalone app fills in an empty one
       // here. An account that already has a name keeps it: this is a gap to
@@ -242,18 +249,41 @@ export async function claimLegacyRow(
       }
 
       for (const estimate of stagedEstimates(row.estimates)) {
-        await tx.bridgeEstimate.upsert({
+        const existing = await tx.bridgeEstimate.findUnique({
           where: { userId_level: { userId: user.id, level: estimate.level } },
-          create: { userId: user.id, ...estimate },
-          // Anything already saved here wins; the import only fills gaps.
-          update: {},
+          select: {
+            id: true,
+            combinationCode: true,
+            marks: true,
+            targets: true,
+            goalTargets: true,
+            overallTarget: true,
+            usefulnessRating: true,
+          },
+        });
+        if (!existing) {
+          await tx.bridgeEstimate.create({ data: { userId: user.id, ...estimate } });
+          continue;
+        }
+
+        const merged = mergeLegacyEstimate(existing, estimate);
+        await tx.bridgeEstimate.update({
+          where: { id: existing.id },
+          data: {
+            combinationCode: merged.combinationCode,
+            marks: merged.marks as Prisma.InputJsonValue,
+            targets: merged.targets as Prisma.InputJsonValue,
+            goalTargets: merged.goalTargets as Prisma.InputJsonValue,
+            overallTarget: merged.overallTarget,
+            usefulnessRating: merged.usefulnessRating,
+          },
         });
       }
 
       // With no level and no profile there is nothing to hang the nickname
       // on yet: leave the row open so the visit after the level picker can
       // finish the claim.
-      if (row.level || profile) {
+      if (!row.claimedAt && (row.level || profile)) {
         await tx.bridgeLegacyStudent.update({
           where: { id: row.id },
           data: { claimedByUserId: user.id, claimedAt: new Date() },

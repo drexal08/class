@@ -62,7 +62,7 @@ export function PlatformConsole({
   };
 
   return (
-    <div className="console-ui flex min-h-[calc(100vh-4rem)] items-start">
+    <div className="console-ui flex min-h-[calc(100dvh-8rem)] items-start">
       <ConsoleSidebar
         label="Platform navigation"
         title="Platform"

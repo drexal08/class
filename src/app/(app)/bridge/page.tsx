@@ -9,6 +9,7 @@ import { fromBridgeLevel } from "@/lib/bridge/combinations";
 import { bridgeLevelSchema } from "@/lib/bridge/validation";
 import type { SubjectTargets } from "@/lib/bridge/target-table";
 import { getBridgeWorkspace } from "@/lib/data/bridge";
+import { isLegacyBridgeConfigured } from "@/lib/bridge/legacy-sync";
 
 export const metadata: Metadata = { title: "CLA Bridge" };
 export const dynamic = "force-dynamic";
@@ -103,6 +104,13 @@ export default async function BridgePage({
   if (!level) {
     return (
       <div className="container-page py-10">
+        {!isLegacyBridgeConfigured() && (
+          <p className="mx-auto mb-4 max-w-xl rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm leading-relaxed text-muted-foreground">
+            Older CLA Bridge data cannot be checked in this deployment right now.
+            If you used the standalone app, ask your school administrator to
+            enable its data connection; keep using the same email address.
+          </p>
+        )}
         <BridgeLevelPicker isAdmin={user.isAdmin} />
       </div>
     );
@@ -127,6 +135,7 @@ export default async function BridgePage({
         overallTarget: estimate?.overallTarget ?? "",
         usefulnessRating: estimate?.usefulnessRating ?? null,
       }}
+      legacySyncUnavailable={!estimate && !isLegacyBridgeConfigured()}
     />
   );
 }

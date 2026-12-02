@@ -88,7 +88,6 @@ export function ReportCardSheet({
   const sheetHeight = Math.max(
     PAGE_HEIGHT,
     REPORT_LEGEND_TOP + footerOffset + REPORT_LEGEND_HEIGHT + 12,
-    card.showDraftNotice ? 539 + footerOffset : 0,
   );
   /**
    * A class with many subjects makes the sheet taller than the paper. Scaling
@@ -122,23 +121,40 @@ export function ReportCardSheet({
           transformOrigin: "top center",
         }}
       >
-        <Header settings={settings} />
-        <Identity student={student} />
-        <MarksTable card={card} layout={layout} />
-        <ReportCardFooter settings={settings} offset={footerOffset} />
-        {card.showDraftNotice ? (
-          <p
+        {card.showUnofficialWatermark ? (
+          <div
+            aria-label="Unofficial report preview"
             style={{
-              ...baselineStyle(531 + footerOffset, 7),
-              left: 0,
-              right: 0,
-              textAlign: "center",
-              fontStyle: "italic",
+              position: "absolute",
+              inset: 0,
+              display: "grid",
+              placeItems: "center",
+              zIndex: 0,
+              pointerEvents: "none",
+              overflow: "hidden",
             }}
           >
-            {settings.draftNotice}
-          </p>
+            <span
+              style={{
+                transform: "rotate(-24deg)",
+                color: "rgba(80, 80, 80, 0.11)",
+                fontFamily: "Arial, sans-serif",
+                fontSize: "64pt",
+                fontWeight: 700,
+                letterSpacing: "8pt",
+                whiteSpace: "nowrap",
+              }}
+            >
+              UNOFFICIAL
+            </span>
+          </div>
         ) : null}
+        <div style={{ position: "absolute", inset: 0, zIndex: 1 }}>
+          <Header settings={settings} />
+          <Identity student={student} />
+          <MarksTable card={card} layout={layout} />
+          <ReportCardFooter settings={settings} offset={footerOffset} />
+        </div>
       </div>
     </article>
   );

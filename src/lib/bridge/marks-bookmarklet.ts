@@ -20,6 +20,7 @@ const BOOKMARKLET_SOURCE = String.raw`
   var SOURCE_ORIGIN = "https://app.academicbridge.ai";
   var GRADES_URL = SOURCE_ORIGIN + "/s/grades";
   var IMPORT_URL = APP_ORIGIN + "/bridge";
+  /* LMS Core gives its app tab this name so clicking the bookmark again reuses it. */
   var WINDOW_NAME = "cla-bridge-import";
   var PANEL_ID = "cla-bridge-import-status";
   var GRADES_PATH = /\/grades(?:[/?#]|$)/i;
@@ -42,8 +43,18 @@ const BOOKMARKLET_SOURCE = String.raw`
   var status = document.createElement("p");
   status.style.cssText = "margin:0;white-space:pre-line";
   status.textContent = "Preparing the import...";
+  var meter = document.createElement("div");
+  meter.style.cssText = "height:5px;margin-top:12px;overflow:hidden;border-radius:999px;background:rgba(255,255,255,.18)";
+  var meterFill = document.createElement("div");
+  meterFill.style.cssText = "height:100%;width:0;background:#8fd3b6;border-radius:inherit;transition:width .2s ease";
+  meter.appendChild(meterFill);
+  var meterLabel = document.createElement("p");
+  meterLabel.style.cssText = "margin:5px 0 0;font-size:11px;color:#c8d5cf";
+  meterLabel.textContent = "Waiting to start";
   panel.appendChild(heading);
   panel.appendChild(status);
+  panel.appendChild(meter);
+  panel.appendChild(meterLabel);
   document.body.appendChild(panel);
 
   var setStatus = function (text) { status.textContent = text; };
@@ -91,6 +102,18 @@ const BOOKMARKLET_SOURCE = String.raw`
       sentAt: Date.now()
     };
     lastProgress = progress;
+    var count = progress.expectedCount;
+    var amount = progress.rows;
+    var pagePercent = progress.page && progress.totalPages
+      ? progress.page / progress.totalPages
+      : null;
+    var percent = stage === "done" ? 100 : count ? Math.min(98, amount / count * 100) : (pagePercent === null ? null : Math.min(98, pagePercent * 100));
+    if (percent !== null) meterFill.style.width = Math.max(3, percent) + "%";
+    meterLabel.textContent = count
+      ? amount + " of " + count + " assessments read" + (percent === null ? "" : " · " + Math.round(percent) + "%")
+      : progress.totalPages && progress.page
+        ? "Page " + progress.page + " of " + progress.totalPages
+        : stage === "done" ? "Import complete" : "Import in progress";
     postToApp(progress);
   };
 
@@ -617,11 +640,16 @@ const BOOKMARKLET_SOURCE = String.raw`
   );
 
   var acknowledged = false;
+  var appliedSummary = null;
   var onMessage = function (event) {
     if (event.origin !== APP_ORIGIN) return;
     var message = event.data;
-    if (!message || message.type !== "cla-bridge:import-ack" || message.id !== payload.id) return;
-    acknowledged = true;
+    if (!message || message.id !== payload.id) return;
+    if (message.type === "cla-bridge:import-ack") acknowledged = true;
+    if (message.type === "cla-bridge:import-applied") {
+      acknowledged = true;
+      appliedSummary = message;
+    }
   };
 
   window.addEventListener("message", onMessage);
@@ -634,10 +662,23 @@ const BOOKMARKLET_SOURCE = String.raw`
     }
     await wait(500);
   }
+
+  /* The app may already be open in another named tab, so it can receive the
+     marks before its estimator has finished applying them. Give it a moment to
+     send the mapped-subject summary back when the opener relationship exists. */
+  for (var appliedWait = 0; acknowledged && !appliedSummary && appliedWait < 24; appliedWait++) {
+    await wait(250);
+  }
   window.removeEventListener("message", onMessage);
 
   if (acknowledged) {
-    report("done", "Marks received. Filling your estimate...", { rows: collected.length });
+    report(
+      "done",
+      appliedSummary
+        ? "Import complete: " + appliedSummary.importedMarks + " marks applied across " + appliedSummary.matchedSubjects + " subjects" + (appliedSummary.unmatchedSubjects ? "; " + appliedSummary.unmatchedSubjects + " subjects need review." : ".")
+        : "Marks received. Check the CLA Bridge tab to see how they matched.",
+      { rows: collected.length }
+    );
     clearInterval(heartbeat);
     try { popup.focus(); } catch (error) {}
     setTimeout(function () { panel.remove(); }, 6000);

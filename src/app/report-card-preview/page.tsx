@@ -63,7 +63,7 @@ export default async function ReportCardPreviewPage({
   const zoom = Number.isFinite(factor) && factor > 0 && factor <= 2 ? factor : 1;
 
   return (
-    <div className="report-card-page bg-white p-2">
+    <div className="report-card-print-root report-card-page bg-white p-2">
       <div
         style={{
           width: "792pt",

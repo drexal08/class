@@ -209,6 +209,9 @@ automatic:
 - `src/lib/bridge/claim.ts` calls it when a student opens `/bridge` and
   nothing is staged for their address. Their nickname, their level and their
   marks are there before the estimator renders.
+- The live lookup checks Firebase Auth first, then looks for a Firestore
+  student document with the same email. This covers legacy records whose Auth
+  account was removed while their marks document remained.
 - `POST /api/bridge/legacy-sync` sweeps the whole source at once. An
   administrator can trigger it from the admin console ("Pull new imports"), and
   a scheduler can call it with `Authorization: Bearer $CRON_SECRET`.
@@ -219,12 +222,16 @@ automatic:
 The credentials are optional. `CLABRIDGE_SERVICE_ACCOUNT_KEY` (raw or base64
 JSON) or `CLABRIDGE_SERVICE_ACCOUNT_FILE` point at the standalone project's
 service account; `CLABRIDGE_PROJECT_ID` names the project and defaults to
-`clabridge-d7e6f`. Without them the pull is skipped and nothing else changes.
+`clabridge-d7e6f`. On Vercel or Workers, set the key variable: a local file path
+does not follow the deployment. Without a readable service account the pull is
+skipped, and the Bridge page tells students that older accounts could not be
+checked.
 
 Staging rules:
 
-- A row that has already been claimed is never touched. The LMS database is the
-  source of truth from that point on.
+- A row claimed by another account is never reassigned automatically. A row
+  claimed by the same account can be reconciled: legacy values fill blank
+  placeholders while non-empty LMS Core values keep priority.
 - A row is matched on the address first, so a student who recreated their
   clabridge account keeps their import.
 - A row that has not been claimed yet is refreshed, because the student may
@@ -267,8 +274,8 @@ Claiming rules:
 - Nicknames were already unique in clabridge (`^[a-z0-9_]{3,20}$`), so staging
   preserves all of them. If a handle is somehow taken when claiming, the
   estimates still land and the nickname is left unset rather than stolen.
-- Claiming never overwrites an estimate the student has already edited here; it
-  only fills gaps.
+- Claiming fills missing fields in a blank or partial estimate and preserves
+  every non-empty mark, target cell and goal already entered here.
 - A source document with **no level** (`ikaellordmercy@gmail.com`) still gets
   its three estimates, because estimates are keyed by level. The row stays
   unclaimed until the student picks a level; the visit right after that picks
@@ -323,3 +330,9 @@ the real account from ever being created.
 - Admin level switching is an inspection tool; it is not exposed to students.
 - The LMS Core database is the source of truth after migration. The standalone
   app is not written back to.
+- AcademicBridge import reuses an open LMS Core tab through a named window and
+  shows row progress in both tabs. The receiving estimator reports matched and
+  unmatched subjects after applying the import.
+- The report-card peek is available before any marks have been entered; it
+  shows the selected combination with an `UNOFFICIAL` watermark behind the
+  sheet.

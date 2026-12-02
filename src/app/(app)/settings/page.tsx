@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { ProfileForm } from "@/components/settings/profile-form";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
+import { DeleteAccountForm } from "@/components/settings/delete-account-form";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -62,6 +63,10 @@ export default async function SettingsPage() {
         </Card>
 
         <ChangePasswordForm />
+
+        {!user.isAdmin && user.platformRole !== "SUPERUSER" && (
+          <DeleteAccountForm email={user.email} />
+        )}
 
         {user.isAdmin && (
           <Card className="p-6">

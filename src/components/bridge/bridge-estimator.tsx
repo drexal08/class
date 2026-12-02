@@ -19,6 +19,7 @@ import {
   type Level,
 } from "@/lib/bridge/combinations";
 import { bandFor } from "@/lib/bridge/grade-bands";
+import { ACADEMIC_BRIDGE_ORIGIN } from "@/lib/bridge/academic-bridge";
 import {
   importMarks,
   type BridgeImport,
@@ -63,6 +64,7 @@ export function BridgeEstimator({
   email,
   username,
   isAdmin,
+  legacySyncUnavailable = false,
   initial,
 }: {
   level: Level;
@@ -71,6 +73,7 @@ export function BridgeEstimator({
   /** Clabridge handle, preserved through the import. Null for new accounts. */
   username: string | null;
   isAdmin: boolean;
+  legacySyncUnavailable?: boolean;
   initial: BridgeInitialEstimate;
 }) {
   const router = useRouter();
@@ -161,6 +164,27 @@ export function BridgeEstimator({
       }
       setImportReport(outcome.report);
       clearImportProgress();
+
+      const importedMarks = outcome.report.matched.reduce(
+        (sum, item) => sum + item.marks,
+        0,
+      );
+      try {
+        window.opener?.postMessage(
+          {
+            type: "cla-bridge:import-applied",
+            version: 1,
+            id: payload.id,
+            importedMarks,
+            matchedSubjects: outcome.report.matched.length,
+            unmatchedSubjects: outcome.report.unmatched.length,
+          },
+          ACADEMIC_BRIDGE_ORIGIN,
+        );
+      } catch {
+        // The import summary stays visible here if cross-window messaging is
+        // unavailable because the browser reused a tab without an opener.
+      }
     };
   });
 
@@ -246,6 +270,14 @@ export function BridgeEstimator({
           {email} · {lv.label}
         </p>
       </header>
+
+      {legacySyncUnavailable && (
+        <p className="mt-4 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm leading-relaxed text-muted-foreground">
+          There is no saved estimate for this level yet, and this deployment
+          cannot check the old CLA Bridge account. If you used that app, ask
+          your school administrator to enable the legacy data connection.
+        </p>
+      )}
 
       {isAdmin && (
         <nav

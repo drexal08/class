@@ -34,7 +34,7 @@ export default async function PrintReportCardsPage({
   }
 
   return (
-    <div className="report-card-page bg-white">
+    <div className="report-card-print-root report-card-page bg-white">
       <div className="print-hide flex items-center justify-between border-b border-border px-4 py-3">
         <p className="text-sm font-medium">
           {cards.length} report card{cards.length === 1 ? "" : "s"}

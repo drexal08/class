@@ -286,13 +286,11 @@ export async function parseWorkbook(
       startYear: fallbackYear,
       label: `${fallbackYear}/${fallbackYear + 1}`,
     };
-    if (!parsedYear) {
+    if (!parsedYear && !sharedAcademicYear) {
       result.warnings.push({
         kind: "METADATA",
         sheetName: sheet.name,
-        message: sharedAcademicYear
-          ? `Academic year ${academicYear.label} was inherited from another sheet`
-          : `Academic year was not found; ${academicYear.label} will be used`,
+        message: `Academic year was not found; ${academicYear.label} will be used`,
       });
     }
     const schoolName = metadata.values.schoolName?.trim() || null;

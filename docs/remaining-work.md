@@ -38,6 +38,20 @@ item closes.
 - **Cohort import**: one cohort per workbook, one stream class per combination,
   `import-target.ts` grouping + tests.
 - **Notifications**: full-width `/notifications`, "View all" opens in the same tab.
+- **Bridge/account updates**: legacy Bridge data can be claimed/reconciled by the
+  same LMS account, lookup falls back to the legacy Firestore email record, and
+  teachers/students have a guarded account deletion flow in Settings. The
+  deployment still needs valid `CLABRIDGE_SERVICE_ACCOUNT_KEY` credentials for
+  legacy recovery to work outside local development.
+- **Imports**: tabs with a shared grade and academic year form one cohort;
+  students can be assigned among its streams, and Cornerstone subject courses
+  enroll only students from streams taking that subject. A year shared across
+  sheets is accepted without a warning; missing-year fallback still warns.
+- **School invites**: school admins can create/copy a SCHOOL invite code from
+  the Staff tab.
+- **Report preview/printing**: Bridge previews use an `UNOFFICIAL` watermark;
+  report-card print routes isolate the sheet from the app shell. These code
+  paths compile, but a real browser print check remains open below.
 - **Category weights**: unnamed rows excluded from the total; CLA Bridge
   presets with lesson credits.
 - **Console**: viewport-fixed rail, no duplicate "School admin", account-merge busy
@@ -131,10 +145,16 @@ The data edge cases are handled in the current tree:
 - `/reports` queries term IDs, so a term published for two of a student's
   cohorts appears once. The report-card builder uses the latest active cohort
   for that term.
-- The Bridge preview explicitly sets `showDraftNotice`; official report cards
-  use the default `false`.
+- The Bridge preview explicitly sets `showUnofficialWatermark`; official report
+  cards use the default `false`.
 
-### 5. Import as class-per-stream
+### 5. Import as cohort, streams and subject classes
+
+The importer now creates one cohort per grade/year, keeps stream roster
+courses, and creates Cornerstone subject courses with only the eligible stream
+rosters. The workbook's shared academic year is no longer reported as a
+warning. Still needs a signed-in pass to confirm the teacher assignment UI,
+subject enrollment, and re-import behavior with a real workbook.
 
 - Two sheets with the same combination but different academic years.
 - Two sheets that would produce the same class name (collision).

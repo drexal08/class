@@ -21,6 +21,10 @@ import {
  */
 export function BridgeImportListener() {
   useEffect(() => {
+    // Naming every LMS Core tab lets the AcademicBridge bookmarklet target and
+    // reuse an already-open app tab instead of opening a second one.
+    window.name = "cla-bridge-import";
+
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== ACADEMIC_BRIDGE_ORIGIN) return;
 

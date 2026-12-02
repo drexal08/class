@@ -46,10 +46,7 @@ export function legacySourceProject(): string {
 
 /** Whether this deployment can read the standalone app's data. */
 export function isLegacyBridgeConfigured(): boolean {
-  return Boolean(
-    process.env.CLABRIDGE_SERVICE_ACCOUNT_KEY ||
-      process.env.CLABRIDGE_SERVICE_ACCOUNT_FILE,
-  );
+  return parseLegacyServiceAccount() !== null;
 }
 
 export type PullOutcome =
@@ -224,6 +221,14 @@ async function getSourceReader(): Promise<LegacySourceReader | null> {
       } catch {
         return null;
       }
+    },
+    async studentUidByEmail(email) {
+      const snapshot = await firestore
+        .collection("students")
+        .where("email", "==", email)
+        .limit(1)
+        .get();
+      return snapshot.docs[0]?.id ?? null;
     },
     async authUserByUid(uid) {
       try {

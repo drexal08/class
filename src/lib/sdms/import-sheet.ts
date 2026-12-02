@@ -3,8 +3,13 @@ import "server-only";
 import type { Auth } from "firebase-admin/auth";
 
 import { prisma } from "@/lib/prisma";
+import { LEVELS, subjectsFor, type Level } from "@/lib/bridge/combinations";
 import { generateCourseCode, generateJoinCode } from "@/lib/sdms/codes";
-import { defaultCohortPassword } from "@/lib/sdms/import-normalization";
+import {
+  defaultCohortPassword,
+  normalizeAlias,
+  normalizeGrade,
+} from "@/lib/sdms/import-normalization";
 import { importSheetStudents, inChunks } from "@/lib/sdms/import-students";
 import type { ParsedCohortSheet, WorkbookIssue } from "@/lib/sdms/workbook-parser";
 
@@ -40,6 +45,7 @@ export type SheetImportResult = {
 type CohortRow = {
   id: string;
   label: string;
+  grade: string;
   passwordPolicy: string;
   passwordSeedYear: number;
 };
@@ -48,15 +54,66 @@ type CourseRow = { id: string; code: string };
 
 type StreamRow = { id: string; name: string };
 
+type SubjectStreamGroup = { subject: string; streams: string[] };
+
+function bridgeLevelForGrade(grade: string): Level | null {
+  const normalized = grade.trim().toUpperCase();
+  return normalized === "S4" || normalized === "S5" || normalized === "S6"
+    ? normalized.toLowerCase() as Level
+    : null;
+}
+
+/** The imported CLABridge stream labels and the estimator's canonical codes. */
+function bridgeCombinationCode(stream: string, level: Level): string {
+  const key = normalizeAlias(stream);
+  const compactKey = key.replace(/\s+/g, "");
+  if (level !== "s6") {
+    if (compactKey === "ms1") return "MPCB";
+    if (compactKey === "ms2") return "MPEG";
+    if (compactKey === "aandh" || compactKey === "ah" || compactKey === "artsandhumanities") {
+      return "HLPG";
+    }
+  }
+  return compactKey.toUpperCase();
+}
+
+/** Subjects become classes of their own, shared by the streams that take them. */
+function subjectStreamGroups(
+  sheets: ParsedCohortSheet[],
+  grade: string,
+): SubjectStreamGroup[] {
+  const level = bridgeLevelForGrade(grade);
+  if (!level) return [];
+
+  const groups = new Map<string, { subject: string; streams: Set<string> }>();
+  for (const sheet of sheets) {
+    const code = bridgeCombinationCode(sheet.combination, level);
+    const combination = LEVELS[level].combos.find((item) => item.code === code);
+    if (!combination) continue;
+    for (const subject of subjectsFor(level, combination)) {
+      const key = normalizeAlias(subject.name);
+      const group = groups.get(key) ?? {
+        subject: subject.name,
+        streams: new Set<string>(),
+      };
+      group.streams.add(sheet.combination);
+      groups.set(key, group);
+    }
+  }
+  return [...groups.values()].map((group) => ({
+    subject: group.subject,
+    streams: [...group.streams],
+  }));
+}
+
 /**
  * Imports the sheets of one class: the cohort, its students, its join codes,
  * the class of the year group and the import snapshot the history shows.
  *
- * The cohort is the class as a whole — S4 — and every stream in it becomes a
- * class of its own: the students of MS1 sit in MS1, the students of A&H sit
- * in A&H, and the teacher can set work for either one without troubling the
- * other. The import is idempotent — importing the same file twice updates
- * the one cohort rather than creating a second one.
+ * The cohort is the class as a whole — S4 — and each stream gets its own
+ * roster course. At Cornerstone, subject courses then combine the streams
+ * taking each subject, so Mathematics reaches MS1 and MS2 without reaching
+ * A&H. Importing the same file twice updates the existing cohort and courses.
  */
 export async function importCohort(
   sheets: ParsedCohortSheet[],
@@ -78,6 +135,15 @@ export async function importCohort(
   if (!head) {
     throw new Error("A class needs at least one sheet to import");
   }
+  const cohortGrade = normalizeGrade(head.grade) ?? normalizeGrade(head.label) ?? head.grade;
+  const cohortLabel = cohortGrade || head.label;
+  const school = await prisma.school.findUnique({
+    where: { id: schoolId },
+    select: { name: true },
+  });
+  const isCornerstone = Boolean(
+    school?.name.toLocaleLowerCase("en").includes("cornerstone leadership academy"),
+  );
 
   // The streams of the class. They are the school's own streams: the import
   // matches the workbook's name to the one the school already uses, and
@@ -124,15 +190,15 @@ export async function importCohort(
     where: {
       schoolId_label_academicYear: {
         schoolId,
-        label: head.label,
+        label: cohortLabel,
         academicYear: head.academicYear.startYear,
       },
     },
     create: {
       schoolId,
       combinationId: headStream.id,
-      label: head.label,
-      grade: head.grade,
+      label: cohortLabel,
+      grade: cohortGrade,
       academicYear: head.academicYear.startYear,
       passwordSeedYear: head.academicYear.startYear,
       passwordPolicy: overridePassword ? "CUSTOM" : "DEFAULT",
@@ -150,6 +216,7 @@ export async function importCohort(
     select: {
       id: true,
       label: true,
+      grade: true,
       passwordPolicy: true,
       passwordSeedYear: true,
     },
@@ -179,6 +246,7 @@ export async function importCohort(
   const classCodes = new Set(
     sheets.flatMap((sheet) => sheet.students.map((student) => student.code)),
   );
+  const studentIdsByStream = new Map<string, Set<string>>();
 
   let created = 0;
   let updated = 0;
@@ -289,6 +357,11 @@ export async function importCohort(
     skipped += counters.skipped;
     errors.push(...counters.errors);
 
+    studentIdsByStream.set(
+      sheet.combination,
+      new Set(counters.userIds),
+    );
+
     // The students of the sheet sit in their stream's class.
     await inChunks(counters.userIds, 10, async (userId) => {
       await prisma.enrollment.upsert({
@@ -302,6 +375,99 @@ export async function importCohort(
         update: { active: true, leftAt: null },
       });
     });
+  }
+
+  if (isCornerstone) {
+    const subjectGroups = subjectStreamGroups(sheets, cohort.grade);
+    for (const group of subjectGroups) {
+      const streamRows = group.streams
+        .map((name) => streams.get(name))
+        .filter((stream): stream is StreamRow => Boolean(stream));
+      if (streamRows.length === 0) continue;
+
+      const existing = (await prisma.course.findFirst({
+        where: { cohortId: cohort.id, subject: group.subject, kind: "SUBJECT" },
+        select: { id: true, code: true },
+      })) as CourseRow | null;
+      const singleStreamId = streamRows.length === 1 ? streamRows[0]?.id : null;
+      const course = existing
+        ? ((await prisma.course.update({
+            where: { id: existing.id },
+            data: {
+              name: group.subject,
+              combinationId: singleStreamId,
+              section: group.streams.join(", "),
+            },
+            select: { id: true, code: true },
+          })) as CourseRow)
+        : ((await prisma.course.create({
+            data: {
+              cohortId: cohort.id,
+              schoolId,
+              combinationId: singleStreamId,
+              kind: "SUBJECT",
+              name: group.subject,
+              subject: group.subject,
+              section: group.streams.join(", "),
+              code: generateCourseCode("SUBJECT"),
+              teacherId: actorId,
+            },
+            select: { id: true, code: true },
+          })) as CourseRow);
+
+      const codeRow = (await prisma.joinCode.findFirst({
+        where: { courseId: course.id, kind: "COURSE" },
+        select: { id: true },
+      })) as { id: string } | null;
+      if (!codeRow) {
+        await prisma.joinCode.create({
+          data: {
+            code: course.code,
+            kind: "COURSE",
+            schoolId,
+            courseId: course.id,
+          },
+        });
+      }
+
+      const eligibleStreams = new Set(group.streams);
+      const eligibleStudentIds = new Set(
+        [...studentIdsByStream.entries()]
+          .filter(([stream]) => eligibleStreams.has(stream))
+          .flatMap(([, ids]) => [...ids]),
+      );
+      await inChunks([...eligibleStudentIds], 10, async (userId) => {
+        await prisma.enrollment.upsert({
+          where: { userId_courseId: { userId, courseId: course.id } },
+          create: { userId, courseId: course.id, role: "STUDENT", active: true },
+          update: { active: true, leftAt: null },
+        });
+      });
+
+      const currentEnrollments = (await prisma.enrollment.findMany({
+        where: { courseId: course.id, role: "STUDENT", active: true },
+        select: { userId: true, user: { select: { studentCode: true } } },
+      })) as Array<{ userId: string; user: { studentCode: string | null } }>;
+      const movedOut = currentEnrollments
+        .filter(
+          (entry) =>
+            !eligibleStudentIds.has(entry.userId) &&
+            Boolean(entry.user.studentCode && classCodes.has(entry.user.studentCode)),
+        )
+        .map((entry) => entry.userId);
+      if (movedOut.length > 0) {
+        await prisma.enrollment.updateMany({
+          where: { courseId: course.id, userId: { in: movedOut } },
+          data: { active: false, leftAt: new Date() },
+        });
+      }
+
+      await prisma.enrollment.upsert({
+        where: { userId_courseId: { userId: actorId, courseId: course.id } },
+        create: { userId: actorId, courseId: course.id, role: "TEACHER", active: true },
+        update: { active: true, role: "TEACHER" },
+      });
+    }
   }
 
   // Every cohort gets a homeroom class so imported students land in a class

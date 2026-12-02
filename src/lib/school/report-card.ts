@@ -147,8 +147,6 @@ export type ReportCardSettings = {
   extraNotes: string[];
   /** Whether the class average column is printed. */
   showClassAverage: boolean;
-  /** The line that says the sheet is a reference copy, not an official report. */
-  draftNotice: string;
   /** The report cards the students may open: a cohort, for a term. */
   published: ReportCardPublication[];
 };
@@ -199,7 +197,6 @@ export const DEFAULT_REPORT_CARD_SETTINGS: ReportCardSettings = {
   gradingNoteRight: "",
   extraNotes: [],
   showClassAverage: true,
-  draftNotice: "Reference copy — not an official report card.",
   published: [],
 };
 
@@ -225,8 +222,6 @@ export const CORNERSTONE_REPORT_CARD_SETTINGS: ReportCardSettings = {
   gradingNoteRight: "% : 40 - 100 : Grade : S; Points : 1",
   extraNotes: [],
   showClassAverage: true,
-  draftNotice:
-    "This is not an official report. It is for reference purposes only.",
   published: [],
 };
 
@@ -331,10 +326,6 @@ export function readReportCardSettings(
       ? row.extraNotes.filter((note): note is string => typeof note === "string")
       : [],
     showClassAverage: row.showClassAverage !== false,
-    draftNotice:
-      typeof row.draftNotice === "string" && row.draftNotice.trim().length > 0
-        ? row.draftNotice
-        : defaults.draftNotice,
     published: publicationsFrom(row.published),
   };
 }
@@ -402,8 +393,8 @@ export type ReportCard = {
     average: number | null;
     position: string | null;
   };
-  /** Whether the sheet says it is a reference copy and not an official report. */
-  showDraftNotice: boolean;
+  /** Whether the sheet carries a translucent UNOFFICIAL watermark. */
+  showUnofficialWatermark: boolean;
 };
 
 /** The group headings, in the order the table prints them. */
@@ -426,8 +417,8 @@ export function buildReportCard(input: {
   classSize?: number;
   /** The student's rank in the class, one for the first. */
   rank?: number | null;
-  /** Whether the sheet carries the reference-copy notice. */
-  showDraftNotice?: boolean;
+  /** Whether the sheet carries a translucent UNOFFICIAL watermark. */
+  showUnofficialWatermark?: boolean;
 }): ReportCard {
   const normalizedSubjects = input.subjects.map((subject) => ({
     ...subject,
@@ -481,7 +472,7 @@ export function buildReportCard(input: {
       average,
       position,
     },
-    showDraftNotice: input.showDraftNotice ?? false,
+    showUnofficialWatermark: input.showUnofficialWatermark ?? false,
   };
 }
 

@@ -51,38 +51,37 @@ function columnsOf(targets: SubjectTargets | undefined): Record<string, number |
   return columns;
 }
 
-/** Whether a subject has anything to show at all. */
-function hasAnything(
-  mark: number | null,
-  columns: Record<string, number | null>,
-): boolean {
-  if (mark !== null) return true;
-  return Object.values(columns).some((value) => value !== null);
-}
-
 /** One student's report card, as the bridge sees it. */
 export async function buildBridgeReportCard(
   studentId: string,
 ): Promise<ReportCard | null> {
-  const estimate = await prisma.bridgeEstimate.findFirst({
-    where: { userId: studentId },
-    orderBy: { updatedAt: "desc" },
-    select: {
-      level: true,
-      combinationCode: true,
-      marks: true,
-      targets: true,
-    },
-  });
-  if (!estimate) return null;
+  const [estimate, profile] = await Promise.all([
+    prisma.bridgeEstimate.findFirst({
+      where: { userId: studentId },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        level: true,
+        combinationCode: true,
+        marks: true,
+        targets: true,
+      },
+    }),
+    prisma.bridgeProfile.findUnique({
+      where: { userId: studentId },
+      select: { level: true },
+    }),
+  ]);
+  const levelValue = estimate?.level ?? profile?.level;
+  if (!levelValue) return null;
 
-  const level = estimate.level.toLowerCase() as Level;
+  const level = levelValue.toLowerCase() as Level;
   const combos = LEVELS[level]?.combos ?? [];
-  const combo = combos.find((entry) => entry.code === estimate.combinationCode);
+  const combo =
+    combos.find((entry) => entry.code === estimate?.combinationCode) ?? combos[0];
   if (!combo) return null;
 
-  const marks = (estimate.marks ?? {}) as Record<string, unknown>;
-  const targets = (estimate.targets ?? {}) as Record<string, SubjectTargets>;
+  const marks = (estimate?.marks ?? {}) as Record<string, unknown>;
+  const targets = (estimate?.targets ?? {}) as Record<string, SubjectTargets>;
 
   const core = new Set(combo.cores.map((name) => name.toLowerCase()));
   const subjects: ReportSubject[] = [];
@@ -90,9 +89,6 @@ export async function buildBridgeReportCard(
   for (const subject of subjectsFor(level, combo)) {
     const mark = markOf(marks[subject.name]);
     const columns = columnsOf(targets[subject.name]);
-    // A subject the student has not touched is left off the sheet.
-    if (!hasAnything(mark, columns)) continue;
-
     subjects.push({
       name: subject.name,
       group: core.has(subject.name.toLowerCase())
@@ -107,8 +103,6 @@ export async function buildBridgeReportCard(
       average: mark ?? subjectAverage(columns),
     });
   }
-
-  if (subjects.length === 0) return null;
 
   const user = await prisma.user.findUnique({
     where: { id: studentId },
@@ -134,7 +128,7 @@ export async function buildBridgeReportCard(
       })
     : null;
 
-  const levelLabel = LEVELS[level]?.label ?? estimate.level;
+  const levelLabel = LEVELS[level]?.label ?? levelValue;
 
   return buildReportCard({
     settings,
@@ -150,7 +144,7 @@ export async function buildBridgeReportCard(
       label: term ? `${term.academicYear} - ${term.name.toUpperCase()}` : "—",
     },
     subjects,
-    // The preview is a reference copy: it says so at the foot of the sheet.
-    showDraftNotice: true,
+    // The preview carries an UNOFFICIAL watermark behind the report.
+    showUnofficialWatermark: true,
   });
 }

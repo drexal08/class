@@ -42,7 +42,9 @@ export function normalizeGender(value: unknown): ImportedGender | null {
 }
 
 export function normalizeGrade(value: unknown): string | null {
-  const match = collapseWhitespace(value).match(/^(?:SENIOR\s*|S)\s*([1-6])$/i);
+  const match = collapseWhitespace(value).match(
+    /^(?:SENIOR\s*|S)\s*([1-6])(?:\s+.*)?$/i,
+  );
   return match ? `S${match[1]}` : null;
 }
 

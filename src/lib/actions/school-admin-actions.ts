@@ -207,6 +207,49 @@ export async function joinSchoolAction(
   });
 }
 
+/** Creates the school's colleague invite code if an older school lacks one. */
+export async function ensureSchoolJoinCodeAction(
+  schoolId: string,
+): Promise<ActionState> {
+  return runAction(async () => {
+    const actor = await requireSchoolAdmin(schoolId);
+    const existing = await prisma.joinCode.findFirst({
+      where: { schoolId, kind: "SCHOOL" },
+      select: { code: true },
+    });
+    if (existing) return { success: true };
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        const code = generateJoinCode("SCHOOL");
+        await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+          const duplicate = await tx.joinCode.findFirst({ where: { schoolId, kind: "SCHOOL" } });
+          if (duplicate) return;
+          await tx.joinCode.create({ data: { code, kind: "SCHOOL", schoolId } });
+          await tx.auditEvent.create({
+            data: {
+              schoolId,
+              actorId: actor.user.id,
+              action: "SCHOOL_JOIN_CODE_CREATED",
+              targetType: "JoinCode",
+              targetId: schoolId,
+            },
+          });
+        });
+        revalidatePath(`/admin?school=${schoolId}`);
+        return { success: true };
+      } catch (error) {
+        const code =
+          typeof error === "object" && error !== null && "code" in error
+            ? String((error as { code?: unknown }).code)
+            : "";
+        if (code !== "P2002" || attempt === 4) throw error;
+      }
+    }
+    return { error: "Could not create a school invite code. Try again." };
+  });
+}
+
 export async function reviewTeacherJoinAction(
   schoolId: string,
   memberId: string,

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import Link from "next/link";
 
 import { ReportCardSheet } from "@/components/school/report-card-sheet";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/guards";
 import { buildBridgeReportCard } from "@/lib/data/bridge-report-card";
 
@@ -18,10 +20,25 @@ export const dynamic = "force-dynamic";
 export default async function BridgeReportCardPage() {
   const user = await requireUser();
   const card = await buildBridgeReportCard(user.id);
-  if (!card) notFound();
+  if (!card) {
+    return (
+      <div className="container-page py-10">
+        <Card className="mx-auto max-w-lg p-6">
+          <h1 className="text-xl font-semibold">Your preview is getting ready</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Choose your level in CLA Bridge to prepare the report card preview.
+            Your saved marks will appear here as you enter them.
+          </p>
+          <Button asChild className="mt-5">
+            <Link href="/bridge">Open CLA Bridge</Link>
+          </Button>
+        </Card>
+      </div>
+    );
+  }
 
   return (
-    <div className="report-card-page bg-white p-2">
+    <div className="report-card-print-root report-card-page bg-white p-2">
       <ReportCardSheet card={card} />
     </div>
   );

@@ -39,7 +39,7 @@ export default async function ReportCardPage({
   }
 
   return (
-    <div className="report-card-page container-page py-8 print:py-0">
+    <div className="report-card-print-root report-card-page container-page py-8 print:py-0">
       <ReportCardSheet card={card} />
     </div>
   );

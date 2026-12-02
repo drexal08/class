@@ -92,19 +92,6 @@ export function ReportCardTemplateForm({
           />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="draftNotice">Reference-copy notice</Label>
-          <Input
-            id="draftNotice"
-            name="draftNotice"
-            defaultValue={settings.draftNotice}
-          />
-          <p className="text-xs text-muted-foreground">
-            This optional line appears on reference copies. Official report
-            cards do not carry it.
-          </p>
-        </div>
-
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

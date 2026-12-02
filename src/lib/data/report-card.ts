@@ -367,7 +367,7 @@ export async function buildStudentReportCard(
     subjects,
     // The official card carries no notice. Only the CLA Bridge preview says
     // that it is a reference copy.
-    showDraftNotice: options.preview === true,
+    showUnofficialWatermark: options.preview === true,
   });
 
   const ranked = await rankInClass(studentId, term.id, cohort?.cohort.id ?? null);

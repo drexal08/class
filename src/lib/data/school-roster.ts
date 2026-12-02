@@ -41,6 +41,7 @@ export async function getCohortRoster(cohortId: string) {
           id: true,
           name: true,
           subject: true,
+          section: true,
           kind: true,
           combination: { select: { name: true } },
         },

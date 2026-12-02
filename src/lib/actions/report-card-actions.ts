@@ -106,7 +106,6 @@ export async function saveReportCardSettingsAction(
         .map((line) => line.trim())
         .filter((line) => line.length > 0),
       showClassAverage: formData.get("showClassAverage") === "true",
-      draftNotice: String(formData.get("draftNotice") ?? "").trim(),
     };
 
     await prisma.school.update({

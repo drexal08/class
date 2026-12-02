@@ -145,6 +145,26 @@ export function MarksImportPanel({ report }: { report: ImportReport | null }) {
           {activeProgress.rows > 0
             ? ` ${activeProgress.rows} rows read.`
             : ""}
+          {activeProgress.expectedCount && activeProgress.expectedCount > 0 ? (
+            <span className="mt-3 block">
+              <span
+                className="block h-1.5 overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-label="AcademicBridge import progress"
+                aria-valuemin={0}
+                aria-valuemax={activeProgress.expectedCount}
+                aria-valuenow={Math.min(activeProgress.rows, activeProgress.expectedCount)}
+              >
+                <span
+                  className="block h-full rounded-full bg-primary transition-[width] duration-200"
+                  style={{ width: `${Math.min(100, activeProgress.rows / activeProgress.expectedCount * 100)}%` }}
+                />
+              </span>
+              <span className="mt-1 block text-right text-[11px] text-muted-foreground">
+                {Math.min(activeProgress.rows, activeProgress.expectedCount)} of {activeProgress.expectedCount} assessments
+              </span>
+            </span>
+          ) : null}
         </output>
       )}
 
