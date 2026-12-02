@@ -1,10 +1,9 @@
 /**
  * The report card: its settings, its columns and its grading scale.
  *
- * The printed sheet follows the school's own template (Cornerstone Leadership
- * Academy, Rwanda): a landscape page with the school crests, the contact
- * block, the student's details, one row per subject with the six assessment
- * columns, the grading scale and the legend.
+ * The printed sheet uses a school-specific template on a landscape page. The
+ * Cornerstone Leadership Academy details below are defaults only for schools
+ * whose name identifies that school; other schools get neutral defaults.
  *
  * The assessment columns are the CLA Bridge's own columns — BOT, CAT, GW, EUA,
  * MT and EOT with their maxima — so a mark entered in the gradebook lands in
@@ -178,7 +177,34 @@ export function isPublished(
   );
 }
 
+/** Neutral defaults for schools that have not configured a report card yet. */
 export const DEFAULT_REPORT_CARD_SETTINGS: ReportCardSettings = {
+  schoolName: "",
+  poBox: "",
+  phone: "",
+  website: "",
+  email: "",
+  title: "STUDENT REPORT CARD",
+  crestUrl: null,
+  crestKey: null,
+  emblemUrl: null,
+  emblemKey: null,
+  stampUrl: null,
+  stampKey: null,
+  nextTermLabel: "",
+  nextTermStartsOn: null,
+  gradingScale: DEFAULT_GRADING_SCALE,
+  gradingNoteLabel: "NOTES",
+  gradingNoteLeft: "",
+  gradingNoteRight: "",
+  extraNotes: [],
+  showClassAverage: true,
+  draftNotice: "Reference copy — not an official report card.",
+  published: [],
+};
+
+/** Cornerstone Leadership Academy's real report-card template and details. */
+export const CORNERSTONE_REPORT_CARD_SETTINGS: ReportCardSettings = {
   schoolName: "CORNERSTONE LEADERSHIP ACADEMY - RWANDA",
   poBox: "3793 KIGALI",
   phone: "+250781839666",
@@ -204,6 +230,33 @@ export const DEFAULT_REPORT_CARD_SETTINGS: ReportCardSettings = {
   published: [],
 };
 
+export function isCornerstoneLeadershipSchool(name: string | null | undefined) {
+  return Boolean(name?.toLowerCase().includes("cornerstone leadership academy"));
+}
+
+/** Reads a school's saved template using defaults specific to its identity. */
+export function readSchoolReportCardSettings(
+  value: unknown,
+  schoolName: string | null | undefined,
+): ReportCardSettings {
+  const isCornerstone = isCornerstoneLeadershipSchool(schoolName);
+  const defaults = isCornerstone
+    ? CORNERSTONE_REPORT_CARD_SETTINGS
+    : DEFAULT_REPORT_CARD_SETTINGS;
+  const settings = readReportCardSettings(value, defaults);
+
+  // Older versions exposed the Cornerstone defaults to every school. Ignore
+  // that accidental saved template for any school that is not Cornerstone.
+  if (!isCornerstone && isCornerstoneLeadershipSchool(settings.schoolName)) {
+    return { ...DEFAULT_REPORT_CARD_SETTINGS, schoolName: schoolName ?? "" };
+  }
+
+  return {
+    ...settings,
+    schoolName: settings.schoolName || schoolName || "",
+  };
+}
+
 function text(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
@@ -212,8 +265,8 @@ function optionalText(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
 }
 
-function scaleFrom(value: unknown): GradingBand[] {
-  if (!Array.isArray(value) || value.length === 0) return DEFAULT_GRADING_SCALE;
+function scaleFrom(value: unknown, fallback: GradingBand[]): GradingBand[] {
+  if (!Array.isArray(value) || value.length === 0) return fallback;
   const bands = value
     .map((entry): GradingBand | null => {
       if (!entry || typeof entry !== "object") return null;
@@ -229,7 +282,7 @@ function scaleFrom(value: unknown): GradingBand[] {
       };
     })
     .filter((entry): entry is GradingBand => entry !== null);
-  return bands.length > 0 ? bands : DEFAULT_GRADING_SCALE;
+  return bands.length > 0 ? bands : fallback;
 }
 
 /**
@@ -238,9 +291,12 @@ function scaleFrom(value: unknown): GradingBand[] {
  * The stored value is JSON the admin typed into a form, so it is read
  * defensively: a half-written row still produces a printable sheet.
  */
-export function readReportCardSettings(value: unknown): ReportCardSettings {
+export function readReportCardSettings(
+  value: unknown,
+  defaults: ReportCardSettings = DEFAULT_REPORT_CARD_SETTINGS,
+): ReportCardSettings {
   if (!value || typeof value !== "object") {
-    return { ...DEFAULT_REPORT_CARD_SETTINGS };
+    return { ...defaults };
   }
   const row = value as Record<string, unknown>;
   return {
@@ -249,7 +305,7 @@ export function readReportCardSettings(value: unknown): ReportCardSettings {
     phone: text(row.phone),
     website: text(row.website),
     email: text(row.email),
-    title: text(row.title, DEFAULT_REPORT_CARD_SETTINGS.title),
+    title: text(row.title, defaults.title),
     crestUrl: optionalText(row.crestUrl),
     crestKey: optionalText(row.crestKey),
     emblemUrl: optionalText(row.emblemUrl),
@@ -258,18 +314,18 @@ export function readReportCardSettings(value: unknown): ReportCardSettings {
     stampKey: optionalText(row.stampKey),
     nextTermLabel: text(row.nextTermLabel),
     nextTermStartsOn: optionalText(row.nextTermStartsOn),
-    gradingScale: scaleFrom(row.gradingScale),
+    gradingScale: scaleFrom(row.gradingScale, defaults.gradingScale),
     gradingNoteLabel: text(
       row.gradingNoteLabel,
-      DEFAULT_REPORT_CARD_SETTINGS.gradingNoteLabel,
+      defaults.gradingNoteLabel,
     ),
     gradingNoteLeft: text(
       row.gradingNoteLeft,
-      DEFAULT_REPORT_CARD_SETTINGS.gradingNoteLeft,
+      defaults.gradingNoteLeft,
     ),
     gradingNoteRight: text(
       row.gradingNoteRight,
-      DEFAULT_REPORT_CARD_SETTINGS.gradingNoteRight,
+      defaults.gradingNoteRight,
     ),
     extraNotes: Array.isArray(row.extraNotes)
       ? row.extraNotes.filter((note): note is string => typeof note === "string")
@@ -278,7 +334,7 @@ export function readReportCardSettings(value: unknown): ReportCardSettings {
     draftNotice:
       typeof row.draftNotice === "string" && row.draftNotice.trim().length > 0
         ? row.draftNotice
-        : DEFAULT_REPORT_CARD_SETTINGS.draftNotice,
+        : defaults.draftNotice,
     published: publicationsFrom(row.published),
   };
 }
@@ -407,7 +463,10 @@ export function buildReportCard(input: {
       : null;
 
   const position =
-    input.rank && input.classSize
+    input.rank != null &&
+    input.rank > 0 &&
+    input.classSize != null &&
+    input.classSize > 0
       ? `${input.rank}/${input.classSize}`
       : null;
 

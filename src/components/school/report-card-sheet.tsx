@@ -3,13 +3,14 @@ import { REPORT_COLUMNS, subjectAverage } from "@/lib/school/report-card";
 import {
   layoutReportCardTable,
   reportCardFooterOffset,
+  reportCardScale,
   REPORT_TABLE_COLUMN_TEMPLATE,
   REPORT_TABLE_FONT_SIZES,
   REPORT_TABLE_ROW_HEIGHTS,
   type ReportCardTableLayout,
 } from "@/lib/school/report-card-layout";
 import {
-  REPORT_LEGEND_ROW_HEIGHT,
+  REPORT_LEGEND_HEIGHT,
   REPORT_LEGEND_TOP,
   ReportCardFooter,
 } from "./report-card-footer";
@@ -22,10 +23,9 @@ import {
 /**
  * The printed report card.
  *
- * The sheet follows the school's own template (Cornerstone Leadership
- * Academy, Rwanda): a landscape page with the two crests, the contact block,
- * the student's details, one row per subject with the six assessment columns
- * and the average, the grading scale, the signature box and the legend.
+ * The sheet follows the school's own template: a landscape page with its two
+ * crests, contact block, student details, assessment columns, grading scale,
+ * signature box and legend.
  *
  * Every measurement below is in points and was taken from the template
  * itself, so the page is the size of the paper when it is printed: 792 by
@@ -80,18 +80,31 @@ export function ReportCardSheet({
    * much so nothing can overlap.
    */
   const footerOffset = reportCardFooterOffset(layout);
+  /**
+   * The legend's note column wraps onto a second line at the printed width, so
+   * the block is four row-heights tall, not three. Undercounting it left a tall
+   * card with almost no margin once it was fitted to the page.
+   */
   const sheetHeight = Math.max(
     PAGE_HEIGHT,
-    REPORT_LEGEND_TOP + footerOffset + REPORT_LEGEND_ROW_HEIGHT * 3 + 12,
+    REPORT_LEGEND_TOP + footerOffset + REPORT_LEGEND_HEIGHT + 12,
     card.showDraftNotice ? 539 + footerOffset : 0,
   );
+  /**
+   * A class with many subjects makes the sheet taller than the paper. Scaling
+   * the drawing keeps the card on one page; an ordinary card gets exactly 1.
+   */
+  const scale = reportCardScale(sheetHeight);
+  const fitted = scale < 1;
 
   return (
     <article
       className={className}
       style={{
         width: `${PAGE_WIDTH}pt`,
-        minHeight: `${sheetHeight}pt`,
+        height: fitted ? `${PAGE_HEIGHT}pt` : undefined,
+        minHeight: fitted ? undefined : `${sheetHeight}pt`,
+        overflow: fitted ? "hidden" : undefined,
         position: "relative",
         margin: "0 auto",
         background: "#ffffff",
@@ -100,23 +113,33 @@ export function ReportCardSheet({
         boxSizing: "border-box",
       }}
     >
-      <Header settings={settings} />
-      <Identity student={student} />
-      <MarksTable card={card} layout={layout} />
-      <ReportCardFooter settings={settings} offset={footerOffset} />
-      {card.showDraftNotice ? (
-        <p
-          style={{
-            ...baselineStyle(531 + footerOffset, 7),
-            left: 0,
-            right: 0,
-            textAlign: "center",
-            fontStyle: "italic",
-          }}
-        >
-          {settings.draftNotice}
-        </p>
-      ) : null}
+      <div
+        style={{
+          position: "relative",
+          width: `${PAGE_WIDTH}pt`,
+          height: `${sheetHeight}pt`,
+          transform: fitted ? `scale(${scale})` : undefined,
+          transformOrigin: "top center",
+        }}
+      >
+        <Header settings={settings} />
+        <Identity student={student} />
+        <MarksTable card={card} layout={layout} />
+        <ReportCardFooter settings={settings} offset={footerOffset} />
+        {card.showDraftNotice ? (
+          <p
+            style={{
+              ...baselineStyle(531 + footerOffset, 7),
+              left: 0,
+              right: 0,
+              textAlign: "center",
+              fontStyle: "italic",
+            }}
+          >
+            {settings.draftNotice}
+          </p>
+        ) : null}
+      </div>
     </article>
   );
 }
@@ -426,7 +449,7 @@ function MarksTable({ card, layout }: { card: ReportCard; layout: ReportCardTabl
           );
         })}
         <Cell column={8} align="right">
-          {average === null ? "" : Math.round(average)}
+          {average === null ? "-" : Math.round(average)}
         </Cell>
         <Cell column={9} align="center">
           {average === null ? "" : gradeOf(average, card)}

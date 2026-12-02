@@ -23,9 +23,9 @@ export type ConsoleSidebarItem = {
  * open. The two states are the same rail with different widths, so the icons
  * never move.
  *
- * The rail is sticky under the app header: the page scrolls, the navigation
- * stays. It sits on the canvas colour rather than a panel colour, so the long
- * scroll never ends on a block of a different shade.
+ * The rail is fixed under the app header, outside the scroll container's
+ * height. A matching spacer keeps the console content beside it as the page
+ * scrolls all the way to the bottom.
  */
 export function ConsoleSidebar({
   label,
@@ -47,13 +47,21 @@ export function ConsoleSidebar({
   onToggle: () => void;
 }) {
   return (
-    <aside
-      className={cn(
-        "sticky top-16 z-30 flex h-[calc(100vh-4rem)] max-h-[calc(100dvh-4rem)] self-start shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-200",
-        collapsed ? "w-16" : "w-16 md:w-52",
-      )}
-      aria-label={label}
-    >
+    <>
+      <div
+        aria-hidden="true"
+        className={cn(
+          "shrink-0 transition-[width] duration-200",
+          collapsed ? "w-16" : "w-16 md:w-52",
+        )}
+      />
+      <aside
+        className={cn(
+          "fixed bottom-0 left-0 top-16 z-30 flex flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-200",
+          collapsed ? "w-16" : "w-16 md:w-52",
+        )}
+        aria-label={label}
+      >
       <div
         className={cn(
           "hidden h-16 shrink-0 items-center justify-between border-b border-border px-4 md:flex",
@@ -109,6 +117,7 @@ export function ConsoleSidebar({
           ))}
         </div>
       </nav>
-    </aside>
+      </aside>
+    </>
   );
 }

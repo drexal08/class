@@ -75,6 +75,25 @@ export function assignStudentsToStreams(
   sheets: ParsedCohortSheet[],
   assignments: StudentStreamAssignment[],
 ): StreamAssignmentResult {
+  // A student belongs to exactly one stream. A workbook that lists the same
+  // code on two sheets would otherwise enroll them in both classes, so it is
+  // refused before any choice is applied.
+  const seenCode = new Map<string, string>();
+  for (const sheet of sheets) {
+    for (const student of sheet.students) {
+      const firstSheet = seenCode.get(student.code);
+      if (firstSheet !== undefined) {
+        return {
+          error:
+            firstSheet === sheet.sheetName
+              ? `Student ${student.code} appears more than once on "${sheet.sheetName}".`
+              : `Student ${student.code} appears on both "${firstSheet}" and "${sheet.sheetName}". A student can only be on one stream sheet.`,
+        };
+      }
+      seenCode.set(student.code, sheet.sheetName);
+    }
+  }
+
   const selectedStreamByCode = new Map<string, string>();
   for (const assignment of assignments) {
     if (selectedStreamByCode.has(assignment.code)) {

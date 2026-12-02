@@ -47,6 +47,23 @@ export type ReportCardTableLayout = {
 export const REPORT_SCALE_TOP = 433.8;
 /** The smallest gap the printed sheet keeps between the table and the scale. */
 export const REPORT_SCALE_CLEARANCE = 4.36;
+/** The height of one printed page: letter paper turned on its side. */
+export const REPORT_PAGE_HEIGHT = 612;
+
+/**
+ * How much the sheet has to shrink to stay on one page.
+ *
+ * A class with many subjects makes the table taller than the paper. Printing a
+ * second, nearly empty page would break the run of cards, so the whole sheet is
+ * scaled down by just enough to fit. An ordinary card is never touched: the
+ * scale is exactly one until the natural height passes the page.
+ */
+export function reportCardScale(naturalHeight: number): number {
+  if (!Number.isFinite(naturalHeight) || naturalHeight <= REPORT_PAGE_HEIGHT) {
+    return 1;
+  }
+  return REPORT_PAGE_HEIGHT / naturalHeight;
+}
 
 /**
  * How far everything under the table has to move down.

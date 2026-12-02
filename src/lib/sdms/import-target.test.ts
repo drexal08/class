@@ -103,6 +103,25 @@ describe("grouping the sheets of a workbook", () => {
     assert.match(result.error ?? "", /only be assigned to a stream in S4/);
   });
 
+  it("refuses a student who appears on two stream sheets", () => {
+    const ms1 = {
+      ...sheet("S4", "MS1"),
+      students: [
+        { rowNumber: 2, code: "A1", nameAsImported: "Ada", displayName: "Ada", gender: null },
+      ],
+    };
+    const ms2 = {
+      ...sheet("S4", "MS2"),
+      students: [
+        { rowNumber: 2, code: "A1", nameAsImported: "Ada", displayName: "Ada", gender: null },
+      ],
+    };
+
+    const result = assignStudentsToStreams([ms1, ms2], []);
+    assert.match(result.error ?? "", /appears on both/);
+    assert.match(result.error ?? "", /one stream sheet/);
+  });
+
   it("rejects duplicate selections and codes outside the workbook", () => {
     const source = {
       ...sheet("S4", "MS1"),

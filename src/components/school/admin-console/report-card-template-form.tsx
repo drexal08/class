@@ -100,9 +100,8 @@ export function ReportCardTemplateForm({
             defaultValue={settings.draftNotice}
           />
           <p className="text-xs text-muted-foreground">
-            The line printed at the foot of a CLA Bridge preview, which says the
-            sheet is not an official report. The official report card never
-            carries it.
+            This optional line appears on reference copies. Official report
+            cards do not carry it.
           </p>
         </div>
 

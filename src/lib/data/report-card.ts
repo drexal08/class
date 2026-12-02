@@ -8,6 +8,7 @@ import {
   gradeFor,
   isPublished,
   readReportCardSettings,
+  readSchoolReportCardSettings,
   REPORT_COLUMNS,
   subjectAverage,
   type ReportCard,
@@ -43,8 +44,6 @@ const EMPTY_REFERENCE: SubjectReference = { core: new Set(), credits: new Map() 
 type StudentCourseRow = {
   course: { id: string; schoolId: string | null; cohortId: string | null };
 };
-
-type StudentCourseIdRow = { courseId: string; userId: string };
 
 type RosterRow = {
   user: {
@@ -217,12 +216,11 @@ export async function getReportCardSettings(schoolId: string) {
     where: { id: schoolId },
     select: { name: true, reportCardSettings: true },
   });
-  const settings = readReportCardSettings(school?.reportCardSettings);
-  const withName = {
-    ...settings,
-    schoolName: settings.schoolName || school?.name || "",
-  };
-  return withImages(withName, schoolId);
+  const settings = readSchoolReportCardSettings(
+    school?.reportCardSettings,
+    school?.name,
+  );
+  return withImages(settings, schoolId);
 }
 
 /**
@@ -273,15 +271,50 @@ export async function buildStudentReportCard(
   });
   if (!student) return null;
 
+  /**
+   * The class the card belongs to. It is read before the courses because it
+   * decides which of the student's courses count: a promoted student can still
+   * hold an active enrollment in the class they left, and that subject must not
+   * appear on the new card.
+   */
+  const cohort = await prisma.cohortMember.findFirst({
+    where: {
+      userId: studentId,
+      status: "ACTIVE",
+      cohort: {
+        archivedAt: null,
+        ...(term.schoolId ? { schoolId: term.schoolId } : {}),
+      },
+    },
+    select: { cohort: { select: { id: true, label: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+
   const enrollments = (await prisma.enrollment.findMany({
-    where: { userId: studentId, role: "STUDENT", active: true, course: { archived: false } },
+    where: {
+      userId: studentId,
+      role: "STUDENT",
+      active: true,
+      course: {
+        archived: false,
+        ...(term.schoolId ? { schoolId: term.schoolId } : {}),
+        // A course with no cohort is a school-wide class and still counts.
+        ...(cohort
+          ? { OR: [{ cohortId: cohort.cohort.id }, { cohortId: null }] }
+          : {}),
+      },
+    },
     select: { course: { select: { id: true, schoolId: true, cohortId: true } } },
   })) as StudentCourseRow[];
 
   const reference = await subjectReferenceFor(studentId);
   const schoolId = term.schoolId ?? (await schoolIdForStudent(studentId));
 
-  const subjects: ReportSubject[] = [];
+  /**
+   * One row per subject. Two active classes with the same name (an old stream
+   * and the new one) must not print the subject twice; the row with marks wins.
+   */
+  const byName = new Map<string, ReportSubject>();
   for (const enrollment of enrollments) {
     const courseId = enrollment.course.id;
     const marks = await courseMarksFor(courseId, studentId);
@@ -291,22 +324,28 @@ export async function buildStudentReportCard(
     const credits = reference.credits.get(key) ?? 1;
     const group = reference.core.has(key) ? "Core subjects" : "Subsidiary";
     const classAverage = subjectAverage(marks.classColumns);
-
-    subjects.push({
+    const next: ReportSubject = {
       name: marks.name,
       group,
       columns: marks.columns,
       credits,
       teacher: marks.teacher,
       classAverage,
-    });
-  }
+    };
 
-  const cohort = await prisma.cohortMember.findFirst({
-    where: { userId: studentId, status: "ACTIVE", cohort: { archivedAt: null } },
-    select: { cohort: { select: { id: true, label: true } } },
-    orderBy: { createdAt: "desc" },
-  });
+    const existing = byName.get(key);
+    const existingHasMarks = existing
+      ? (existing.average ?? subjectAverage(existing.columns)) !== null
+      : false;
+    const nextHasMarks =
+      (next.average ?? subjectAverage(next.columns)) !== null;
+    // A marked duplicate wins over an unmarked one. If both have marks, the
+    // later enrollment is the most recently configured subject row.
+    if (!existing || !existingHasMarks || nextHasMarks) {
+      byName.set(key, next);
+    }
+  }
+  const subjects = [...byName.values()];
 
   const settings = schoolId
     ? await getReportCardSettings(schoolId)
@@ -331,7 +370,7 @@ export async function buildStudentReportCard(
     showDraftNotice: options.preview === true,
   });
 
-  const ranked = await rankInClass(studentId, term.id);
+  const ranked = await rankInClass(studentId, term.id, cohort?.cohort.id ?? null);
   return {
     ...card,
     totals: {
@@ -344,25 +383,31 @@ export async function buildStudentReportCard(
 /**
  * Where the student stands in the class.
  *
- * The position is the rank by total score among the students of the same
- * courses, out of the students who have marks at all.
+ * The position is a place in the student's own cohort, among the students who
+ * have marks for the term. Ranking every active student in the database would
+ * compare the student with classes they do not attend.
+ *
+ * Equal totals share a place and the next place skips (1, 2, 2, 4), which is
+ * what a school prints.
  */
 async function rankInClass(
   studentId: string,
   termId: string,
+  cohortId: string | null,
 ): Promise<{ position: string | null }> {
-  const enrollments = (await prisma.enrollment.findMany({
-    where: { role: "STUDENT", active: true, course: { archived: false } },
-    select: { courseId: true, userId: true },
-  })) as StudentCourseIdRow[];
-  const courseIds = [...new Set(enrollments.map((entry) => entry.courseId))];
-  if (courseIds.length === 0) return { position: null };
+  if (!cohortId) return { position: null };
 
-  const students = [...new Set(enrollments.map((entry) => entry.userId))];
+  const members = (await prisma.cohortMember.findMany({
+    where: { cohortId, status: "ACTIVE" },
+    select: { userId: true },
+  })) as Array<{ userId: string }>;
+  const students = [...new Set(members.map((entry) => entry.userId))];
+  if (students.length === 0) return { position: null };
+
   const scores = await prisma.gradeScore.findMany({
     where: {
       studentId: { in: students },
-      gradeItem: { courseId: { in: courseIds }, termId },
+      gradeItem: { termId },
     },
     select: {
       studentId: true,
@@ -386,9 +431,8 @@ async function rankInClass(
   const own = totals.get(studentId);
   if (own === undefined) return { position: null };
 
-  const ranked = [...totals.entries()].sort((left, right) => right[1] - left[1]);
-  const position = ranked.findIndex(([id]) => id === studentId) + 1;
-  return { position: `${position}/${ranked.length}` };
+  const better = [...totals.values()].filter((total) => total > own).length;
+  return { position: `${better + 1}/${totals.size}` };
 }
 
 /** The students of a school, for printing a whole class at once. */

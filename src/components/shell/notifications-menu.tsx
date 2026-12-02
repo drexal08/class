@@ -150,8 +150,6 @@ export function NotificationsMenu({
         <DropdownMenuItem asChild>
           <Link
             href="/notifications"
-            target="_blank"
-            rel="noopener noreferrer"
             className="justify-between gap-2"
           >
             View all notifications

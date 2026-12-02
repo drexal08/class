@@ -7,10 +7,12 @@ import {
   subjectAverage,
 } from "./report-card";
 import {
+  REPORT_PAGE_HEIGHT,
   REPORT_SCALE_CLEARANCE,
   REPORT_SCALE_TOP,
   layoutReportCardTable,
   reportCardFooterOffset,
+  reportCardScale,
 } from "./report-card-layout";
 
 const student = {
@@ -124,5 +126,23 @@ describe("printed report-card averages", () => {
       tall.bottom + REPORT_SCALE_CLEARANCE <=
         REPORT_SCALE_TOP + reportCardFooterOffset(tall),
     );
+  });
+});
+
+describe("fitting a tall card to one page", () => {
+  it("leaves an ordinary card untouched", () => {
+    assert.equal(reportCardScale(REPORT_PAGE_HEIGHT), 1);
+    assert.equal(reportCardScale(REPORT_PAGE_HEIGHT - 40), 1);
+  });
+
+  it("shrinks a card that would print a second page", () => {
+    const scale = reportCardScale(REPORT_PAGE_HEIGHT + 100);
+    assert.ok(scale < 1);
+    assert.ok(Math.abs((REPORT_PAGE_HEIGHT + 100) * scale - REPORT_PAGE_HEIGHT) < 1e-9);
+  });
+
+  it("never divides by zero or a negative height", () => {
+    assert.equal(reportCardScale(0), 1);
+    assert.equal(reportCardScale(Number.NaN), 1);
   });
 });

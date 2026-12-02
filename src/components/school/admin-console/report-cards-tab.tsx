@@ -38,21 +38,30 @@ export function ReportCardsTab({
   const [termId, setTermId] = useState(terms[0]?.id ?? "");
   const [studentId, setStudentId] = useState(students[0]?.id ?? "");
   const [cohortId, setCohortId] = useState("");
+  const selectedTermId = terms.some((term) => term.id === termId)
+    ? termId
+    : terms[0]?.id ?? "";
+  const selectedStudentId = students.some((student) => student.id === studentId)
+    ? studentId
+    : students[0]?.id ?? "";
+  const selectedCohortId = cohorts.some((cohort) => cohort.id === cohortId)
+    ? cohortId
+    : "";
 
   const previewUrl = useMemo(() => {
-    if (!termId) return "";
-    const params = new URLSearchParams({ school: schoolId, term: termId });
-    if (studentId) params.set("student", studentId);
+    if (!selectedTermId || !selectedStudentId) return "";
+    const params = new URLSearchParams({ school: schoolId, term: selectedTermId });
+    params.set("student", selectedStudentId);
     params.set("scale", "0.78");
-    return `/admin/report-cards/preview?${params.toString()}`;
-  }, [schoolId, termId, studentId]);
+    return `/report-card-preview?${params.toString()}`;
+  }, [schoolId, selectedTermId, selectedStudentId]);
 
   const printUrl = useMemo(() => {
-    if (!termId) return "";
-    const params = new URLSearchParams({ school: schoolId, term: termId });
-    if (cohortId) params.set("cohort", cohortId);
+    if (!selectedTermId) return "";
+    const params = new URLSearchParams({ school: schoolId, term: selectedTermId });
+    if (selectedCohortId) params.set("cohort", selectedCohortId);
     return `/admin/report-cards/print?${params.toString()}`;
-  }, [schoolId, termId, cohortId]);
+  }, [schoolId, selectedTermId, selectedCohortId]);
 
   return (
     <div className="space-y-6">
@@ -86,7 +95,7 @@ export function ReportCardsTab({
             <Select
               id="report-term"
               label="Term"
-              value={termId}
+              value={selectedTermId}
               onChange={setTermId}
               options={terms.map((term) => ({
                 value: term.id,
@@ -96,7 +105,7 @@ export function ReportCardsTab({
             <Select
               id="report-student"
               label="Student"
-              value={studentId}
+              value={selectedStudentId}
               onChange={setStudentId}
               options={students.map((student) => ({
                 value: student.id,
@@ -108,7 +117,7 @@ export function ReportCardsTab({
             <Select
               id="report-cohort"
               label="Class to print"
-              value={cohortId}
+              value={selectedCohortId}
               onChange={setCohortId}
               options={[
                 { value: "", label: "Every class" },
@@ -126,11 +135,15 @@ export function ReportCardsTab({
               title="Report card preview"
               className="h-[620px] w-full border border-border bg-white"
             />
-          ) : (
+          ) : terms.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Create a term first: a report card belongs to a term.
             </p>
-          )}
+          ) : students.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Add or import students before previewing a report card.
+            </p>
+          ) : null}
         </div>
       </Panel>
     </div>

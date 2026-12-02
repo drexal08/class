@@ -14,10 +14,11 @@ item closes.
   (`overview-tab.tsx`, `console-sidebar.tsx`, `platform-console.tsx`):
   `PlatformCounts` now drives the overview, so accounts with no school are
   counted, and the rail stays inside the viewport.
-- Gates on the current tree: `npm run typecheck`, `npm run lint`, `npm test`
-  (151 tests, 40 suites) pass. `npm run build` succeeds and prints only the
-  expected warnings for unset optional integrations (Firebase, Pusher, S3) and
-  one Node deprecation notice.
+- The last full test run before this handoff passed 151 tests in 40 suites.
+  This handoff's updated tree passes `npm run typecheck`, `npm run lint` and
+  `npm run build`; the build reports only unset optional integration variables
+  (Firebase, Pusher, site URL) and a Node deprecation notice. End-to-end browser
+  and print checks remain with the project owner.
 
 ## Finished and verified
 
@@ -36,10 +37,10 @@ item closes.
   deactivated, audit counts. `uniquePromotionMemberIds()` + test.
 - **Cohort import**: one cohort per workbook, one stream class per combination,
   `import-target.ts` grouping + tests.
-- **Notifications**: full-width `/notifications`, "View all" opens a new tab.
+- **Notifications**: full-width `/notifications`, "View all" opens in the same tab.
 - **Category weights**: unnamed rows excluded from the total; CLA Bridge
   presets with lesson credits.
-- **Console**: sticky rail, no duplicate "School admin", account-merge busy
+- **Console**: viewport-fixed rail, no duplicate "School admin", account-merge busy
   flag, small-screen icons with `aria-label`/`title`.
 
 ## Report-card layout
@@ -70,7 +71,9 @@ no text layer) at 1.5 px/pt:
 A real Chromium render confirmed the DOM matches the model: row heights
 22.31 / 12.12 / 12.24, a three-line subject row at 32.1 pt, the grading scale at
 `433.8 + expandedBy`, and a constant 36 pt gap between the last rule and the
-scale. Tests: `src/lib/school/report-card.test.ts`.
+scale. The final legend row reserves two text lines for its wrapped notes, and
+the sheet budgets the same four line-heights in its overall height, so ordinary
+cards keep their existing page size. Tests: `src/lib/school/report-card.test.ts`.
 
 ## Remaining
 
@@ -118,13 +121,18 @@ term, category and item. Still worth checking:
 
 ### 4. Report-card data edge cases
 
-- `buildReportCard` skips subjects with no marks in the totals but still prints
-  the row; decide whether an unmarked row should print `-`.
-- `position` is `rank && classSize`, so rank 0 prints nothing; ties are not
-  handled.
-- A student in two published cohorts: `/reports` lists the card twice?
-- The bridge preview must always set `showDraftNotice`; official cards must
-  never set it.
+The data edge cases are handled in the current tree:
+
+- Subjects are limited to the term's school and the student's active cohort
+  (plus school-wide courses), repeated subjects keep a marked row, and an
+  unmarked subject prints `-` in its average cell without affecting totals.
+- Ranking uses active members of that cohort with marks for the term; tied
+  scores share a one-based place, and students without marks have no position.
+- `/reports` queries term IDs, so a term published for two of a student's
+  cohorts appears once. The report-card builder uses the latest active cohort
+  for that term.
+- The Bridge preview explicitly sets `showDraftNotice`; official report cards
+  use the default `false`.
 
 ### 5. Import as class-per-stream
 

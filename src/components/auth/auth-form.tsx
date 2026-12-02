@@ -43,9 +43,9 @@ export function AuthForm({
 
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  // Signing up means becoming a teacher: a student account is made by the
-  // school's roster import, so there is nothing for a person to choose.
-  const [role, setRole] = useState<Role | "">(mode === "signup" ? "TEACHER" : "");
+  // Email signup asks for a role explicitly. Google signup always asks after
+  // Firebase identifies whether this is a new or returning account.
+  const [role, setRole] = useState<Role | "">("");
   const [roleQuestion, setRoleQuestion] = useState<RoleQuestion | null>(null);
   const isSignUp = mode === "signup";
 
@@ -101,8 +101,7 @@ export function AuthForm({
   // form asks directly; a Google sign-in is asked by the server, which is the
   // only place that knows whether the account is new.
   //
-  // Only teachers are asked. Student accounts are made by the school's roster
-  // import, so a person creating an account here is a teacher.
+  // New Google accounts choose whether they are teachers or students.
   if (roleQuestion) {
     return (
       <RoleQuestionScreen
@@ -128,13 +127,14 @@ export function AuthForm({
         </h1>
         <p className="mt-2 text-xs text-muted-foreground">
           {isSignUp
-            ? "Teachers join with a school code. Students sign in with the student number their school gives them."
-            : "Students use their student number. Teachers can sign in with Google or email."}
+            ? "Teachers can create classes. Students can join with a class code, or sign in with the student number their school gives them."
+            : "Students can use their student number or Google. Teachers can sign in with Google or email."}
         </p>
         {isSignUp ? (
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Students do not sign up here — their account is made by the
-            school&apos;s roster, and they sign in with their student number.
+            Students with a school roster account can still use their student
+            number. Students without one can continue with Google and join a
+            class using a code from their teacher.
           </p>
         ) : null}
       </div>
@@ -178,7 +178,7 @@ export function AuthForm({
         next={params.get("next")}
         onRoleChange={setRole}
         onSubmit={onSubmit}
-        onGoogle={() => run(() => googleAction(role || undefined))}
+        onGoogle={() => run(() => googleAction())}
       />
 
       <p className="mt-7 text-center text-xs text-muted-foreground">

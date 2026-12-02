@@ -7,7 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { requireSchoolAdmin } from "@/lib/sdms/access";
 import {
   DEFAULT_GRADING_SCALE,
+  isCornerstoneLeadershipSchool,
   readReportCardSettings,
+  readSchoolReportCardSettings,
   type GradingBand,
   type ReportCardPublication,
 } from "@/lib/school/report-card";
@@ -59,18 +61,31 @@ export async function saveReportCardSettingsAction(
 
     const school = await prisma.school.findUnique({
       where: { id: schoolId },
-      select: { reportCardSettings: true },
+      select: { name: true, reportCardSettings: true },
     });
-    const current = readReportCardSettings(school?.reportCardSettings);
+    const schoolName = String(formData.get("schoolName") ?? "").trim();
+    if (
+      !isCornerstoneLeadershipSchool(school?.name) &&
+      isCornerstoneLeadershipSchool(schoolName)
+    ) {
+      return {
+        error:
+          "The Cornerstone Leadership Academy template is only available to Cornerstone Leadership Academy schools.",
+      };
+    }
+    const current = readSchoolReportCardSettings(
+      school?.reportCardSettings,
+      school?.name,
+    );
 
     const settings = {
       ...current,
-      schoolName: String(formData.get("schoolName") ?? "").trim(),
+      schoolName,
       poBox: String(formData.get("poBox") ?? "").trim(),
       phone: String(formData.get("phone") ?? "").trim(),
       website: String(formData.get("website") ?? "").trim(),
       email: String(formData.get("email") ?? "").trim(),
-      title: String(formData.get("title") ?? "").trim() || "STUDENT TERMLY REPORT",
+      title: String(formData.get("title") ?? "").trim() || current.title,
       crestUrl: String(formData.get("crestUrl") ?? "").trim() || null,
       crestKey: String(formData.get("crestKey") ?? "").trim() || null,
       emblemUrl: String(formData.get("emblemUrl") ?? "").trim() || null,
@@ -82,7 +97,8 @@ export async function saveReportCardSettingsAction(
         String(formData.get("nextTermStartsOn") ?? "").trim() || null,
       gradingScale: scaleFromForm(formData),
       gradingNoteLabel:
-        String(formData.get("gradingNoteLabel") ?? "").trim() || "NOTE",
+        String(formData.get("gradingNoteLabel") ?? "").trim() ||
+        current.gradingNoteLabel,
       gradingNoteLeft: String(formData.get("gradingNoteLeft") ?? "").trim(),
       gradingNoteRight: String(formData.get("gradingNoteRight") ?? "").trim(),
       extraNotes: String(formData.get("extraNotes") ?? "")

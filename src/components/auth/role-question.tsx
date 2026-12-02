@@ -1,6 +1,6 @@
 "use client";
 
-import { School, type LucideIcon } from "lucide-react";
+import { GraduationCap, School, type LucideIcon } from "lucide-react";
 
 import { AuthError } from "@/components/auth/auth-alert";
 import type { AuthOutcome } from "@/components/auth/auth-client";
@@ -15,8 +15,8 @@ export type RoleQuestion = Extract<AuthOutcome, { status: "needs-role" }>;
  *
  * A Google sign-in can only be finished once the server knows whether the
  * account is for teaching or for learning, so the form hands the question to
- * the person directly. Students are not offered: their account comes from the
- * school's roster and they sign in with their student number.
+ * the person directly. A student can use an imported school account or create
+ * a student account and join with a class code.
  */
 export function RoleQuestionScreen({
   question,
@@ -54,11 +54,18 @@ export function RoleQuestionScreen({
           disabled={pending}
           onClick={() => onAnswer("TEACHER")}
         />
+        <RoleChoice
+          icon={GraduationCap}
+          title="I'm a student"
+          description="Join a class with the code your teacher shares."
+          disabled={pending}
+          onClick={() => onAnswer("STUDENT")}
+        />
       </div>
 
       <p className="mt-4 text-xs text-muted-foreground">
-        Students do not need an account: their school list makes one, and they
-        sign in with their student number.
+        Already on a school roster? You can keep signing in with your student
+        number instead.
       </p>
 
       {error ? <AuthError message={error} /> : null}

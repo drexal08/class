@@ -10,6 +10,7 @@ const RULE = 0.75;
 const SCALE_FRAME = 1.44;
 export const REPORT_LEGEND_TOP = 491.7;
 export const REPORT_LEGEND_ROW_HEIGHT = 10.4;
+export const REPORT_LEGEND_HEIGHT = REPORT_LEGEND_ROW_HEIGHT * 4;
 const SCALE_LEFT = 34.08;
 const SCALE_WIDTH = 576.48;
 const SCALE_HEIGHT = 43.68;
@@ -248,7 +249,7 @@ function Legend({
         width: `${SCALE_WIDTH}pt`,
         display: "grid",
         gridTemplateColumns: "repeat(4, 1fr)",
-        gridAutoRows: `${REPORT_LEGEND_ROW_HEIGHT}pt`,
+        gridTemplateRows: `${REPORT_LEGEND_ROW_HEIGHT}pt ${REPORT_LEGEND_ROW_HEIGHT}pt ${REPORT_LEGEND_ROW_HEIGHT * 2}pt`,
         fontSize: "7pt",
         lineHeight: "1.15",
       }}

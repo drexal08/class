@@ -139,6 +139,16 @@ export async function promoteCohortAction(
       },
     });
 
+    // Promoting a cohort into itself would mark its own members MOVED and
+    // deactivate the courses they are meant to keep. The label and year are
+    // editable, so this is a reachable state, not just a UI mistake.
+    if (destCohort?.id === sourceCohortId) {
+      return {
+        error:
+          "The destination is the same cohort. Choose a different label or academic year.",
+      };
+    }
+
     // The homeroom teacher is carried across only when the admin asks for it.
     let homeroomTeacherId: string | null = null;
     if (retainHomeroomTeacher && sourceCohort.homeroomCourseId) {

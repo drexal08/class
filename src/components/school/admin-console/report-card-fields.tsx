@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, Upload } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,7 +35,16 @@ export function ReportCardImageField({
   const inputRef = useRef<HTMLInputElement>(null);
   const [key, setKey] = useState(defaultValue);
   const [url, setUrl] = useState(defaultUrl);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState(defaultUrl);
+  const previewObjectUrl = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(
+    () => () => {
+      if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+    },
+    [],
+  );
 
   async function upload(file: File) {
     setBusy(true);
@@ -70,8 +80,14 @@ export function ReportCardImageField({
         return;
       }
 
+      const objectUrl = URL.createObjectURL(file);
+      if (previewObjectUrl.current) {
+        URL.revokeObjectURL(previewObjectUrl.current);
+      }
+      previewObjectUrl.current = objectUrl;
       setKey(data.key);
       setUrl("");
+      setImagePreviewUrl(objectUrl);
       toast.success(`${label} uploaded`);
     } catch {
       toast.error("The upload failed.");
@@ -92,6 +108,7 @@ export function ReportCardImageField({
           placeholder="https://…"
           onChange={(event) => {
             setUrl(event.target.value);
+            setImagePreviewUrl(event.target.value.trim());
             if (event.target.value) setKey("");
           }}
         />
@@ -116,11 +133,23 @@ export function ReportCardImageField({
           <Upload strokeWidth={1.75} />
         </Button>
       </div>
+      {imagePreviewUrl ? (
+        <div className="flex min-h-28 items-center justify-center rounded-md border border-border bg-muted/30 p-2">
+          <Image
+            src={imagePreviewUrl}
+            alt={`${label} preview`}
+            width={320}
+            height={180}
+            unoptimized
+            className="max-h-32 w-auto max-w-full object-contain"
+          />
+        </div>
+      ) : null}
       {url || key ? (
         <p className="flex items-center gap-1 text-xs text-muted-foreground">
           <ImageIcon className="size-3" />
           {key
-            ? "Uploaded and saved with the template"
+            ? "Uploaded — save the template to keep it"
             : "Printed from this address"}
         </p>
       ) : null}

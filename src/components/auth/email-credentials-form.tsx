@@ -104,9 +104,8 @@ export function EmailCredentialsForm({
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            Students do not sign up here. Their account comes from the
-            school&apos;s roster, and they sign in with their student number.
-            Teachers get a school code to join their staff team.
+            This email signup is for teachers. Students can continue with
+            Google, choose Student, then join using a class code.
           </p>
         </div>
       ) : null}

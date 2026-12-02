@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ReportCardSheet } from "@/components/school/report-card-sheet";
-import { buildStudentReportCard } from "@/lib/data/report-card";
+import { buildStudentReportCard, listReportStudents } from "@/lib/data/report-card";
+import { listSchoolTerms } from "@/lib/data/school-admin";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getPendingClaim } from "@/lib/auth/claim";
 import { requireSchoolAdmin } from "@/lib/sdms/access";
 
-export const metadata: Metadata = { title: "Report card preview" };
+export const metadata: Metadata = {
+  title: "Report card preview",
+  robots: { index: false, follow: false, nocache: true },
+};
 export const dynamic = "force-dynamic";
 
 /**
@@ -27,7 +33,28 @@ export default async function ReportCardPreviewPage({
   const { school, term, student, scale } = await searchParams;
   if (!school || !term || !student) notFound();
 
+  const user = await getCurrentUser({ allowUnclaimed: true });
+  const returnTo = `/report-card-preview?${new URLSearchParams({
+    school,
+    term,
+    student,
+    ...(scale ? { scale } : {}),
+  }).toString()}`;
+  if (!user) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
+  if (await getPendingClaim(user.id)) redirect("/welcome");
+
   await requireSchoolAdmin(school);
+
+  const [students, terms] = await Promise.all([
+    listReportStudents(school),
+    listSchoolTerms(school),
+  ]);
+  if (
+    !students.some((entry: { id: string }) => entry.id === student) ||
+    !terms.some((entry: { id: string }) => entry.id === term)
+  ) {
+    notFound();
+  }
 
   const card = await buildStudentReportCard(student, term);
   if (!card) notFound();
