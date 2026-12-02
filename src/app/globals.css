@@ -354,7 +354,7 @@
       position: absolute !important;
       top: 0 !important;
       left: 0 !important;
-      width: 100% !important;
+      width: 792pt !important;
       margin: 0 !important;
       padding: 0 !important;
     }
@@ -363,7 +363,7 @@
       padding: 0 !important;
       margin: 0 !important;
       max-width: none !important;
-      width: auto !important;
+      width: 792pt !important;
     }
 
     .report-card-page + .report-card-page {

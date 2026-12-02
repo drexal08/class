@@ -152,21 +152,17 @@ export default async function CohortDetailPage({
                   <div>
                     <p className="font-medium">{course.name}</p>
                     <p className="text-sm text-muted-foreground">
-                      {course.kind === "HOMEROOM"
+                    {course.kind === "HOMEROOM"
                         ? "The class of the year group"
-                        : course.section
-                          ? `${course.subject ?? course.name} · ${course.section}`
-                        : course.combination
-                          ? `Stream ${course.combination.name}`
-                          : course.subject ?? "Subject"}
+                        : course.kind === "STREAM"
+                          ? `Student roster · ${course.combination?.name ?? course.name}`
+                          : course.section
+                            ? `${course.subject ?? course.name} · ${course.section}`
+                            : course.subject ?? "Subject"}
                     </p>
                   </div>
                   <Badge variant="outline">
-                    {course.kind === "HOMEROOM"
-                      ? "Class"
-                      : course.section
-                        ? "Subject"
-                        : "Stream"}
+                    {course.kind === "HOMEROOM" ? "Class" : course.kind === "STREAM" ? "Stream roster" : "Subject"}
                   </Badge>
                 </div>
               </Card>

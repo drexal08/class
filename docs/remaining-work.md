@@ -45,8 +45,16 @@ item closes.
   legacy recovery to work outside local development.
 - **Imports**: tabs with a shared grade and academic year form one cohort;
   students can be assigned among its streams, and Cornerstone subject courses
-  enroll only students from streams taking that subject. A year shared across
-  sheets is accepted without a warning; missing-year fallback still warns.
+  enroll only students from streams taking that subject. Stream roster courses
+  are distinct from subject courses. School admins can configure the
+  core/subsidiary curriculum by stream; saving it synchronizes current stream
+  rosters into subject classes. A year shared across sheets is accepted without
+  a warning; missing-year fallback still warns.
+- **Teacher assignments**: school admins can assign multiple subjects to a
+  teacher while approving them or later; enrollment gives access across
+  cohorts, and future imports add those teachers automatically. Shared work can
+  target all eligible streams or a chosen subset; students outside that subset
+  cannot view or submit the assignment.
 - **School invites**: school admins can create/copy a SCHOOL invite code from
   the Staff tab.
 - **Report preview/printing**: Bridge previews use an `UNOFFICIAL` watermark;
@@ -155,10 +163,12 @@ The data edge cases are handled in the current tree:
 ### 5. Import as cohort, streams and subject classes
 
 The importer now creates one cohort per grade/year, keeps stream roster
-courses, and creates Cornerstone subject courses with only the eligible stream
-rosters. The workbook's shared academic year is no longer reported as a
-warning. Still needs a signed-in pass to confirm the teacher assignment UI,
-subject enrollment, and re-import behavior with a real workbook.
+courses separate from subjects, and creates subject courses with only the
+eligible stream rosters. Cornerstone has Bridge defaults, while every school
+can customize core/subsidiary subjects in the Subjects console. The workbook's
+shared academic year is no longer reported as a warning. Still needs a
+signed-in pass to confirm the teacher assignment UI, subject enrollment, and
+re-import behavior with a real workbook.
 
 - Two sheets with the same combination but different academic years.
 - Two sheets that would produce the same class name (collision).

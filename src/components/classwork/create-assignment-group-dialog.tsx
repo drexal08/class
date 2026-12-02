@@ -45,6 +45,8 @@ type CohortWithCourses = {
     kind: string;
     code: string;
     combinationId: string | null;
+    teacherAssigned: boolean;
+    streamTargets: Array<{ id: string; label: string }>;
   }>;
 };
 
@@ -61,9 +63,12 @@ type Target = {
   type: "cohort" | "course";
   id: string;
   label: string;
+  subject?: string | null;
   cohortLabel?: string;
   /** The stream the class teaches, when it is one of a class's streams. */
   stream?: boolean;
+  streamTargets?: Array<{ id: string; label: string }>;
+  selectedStreamIds?: string[];
   checked: boolean;
 };
 
@@ -102,18 +107,22 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
               type: "course" as const,
               id: course.id,
               label: course.name,
+              subject: course.kind === "SUBJECT" ? course.subject : null,
               cohortLabel: cohort.label,
               // A class of its own teaches one stream: S4 holds MS1, MS2 and
               // A&H, and the work may be for one of them rather than for all.
-              stream: course.combinationId !== null,
-              checked: false,
+              stream: course.kind === "STREAM",
+              streamTargets: course.streamTargets,
+              selectedStreamIds: course.streamTargets.map((stream) => stream.id),
+              checked: course.teacherAssigned || data.isAdmin,
             })),
           ]),
           ...data.teacherCourses.map((course: TeacherCourse) => ({
             type: "course" as const,
             id: course.id,
             label: course.name,
-            checked: false,
+            subject: course.kind === "SUBJECT" ? course.subject : null,
+            checked: true,
           })),
         ];
         setTargets(newTargets);
@@ -175,6 +184,18 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
       acc[key].push(t);
       return acc;
     }, {} as Record<string, Target[]>);
+  const availableSubjects = [...new Set(
+    targets
+      .filter((target) => target.type === "course" && target.subject)
+      .map((target) => target.subject as string),
+  )].sort((a, b) => a.localeCompare(b));
+
+  const streamTargetPayload = Object.fromEntries(
+    targets
+      .filter((target) => target.type === "course" && target.checked && target.streamTargets?.length)
+      .filter((target) => target.selectedStreamIds?.length !== target.streamTargets?.length)
+      .map((target) => [target.id, target.selectedStreamIds ?? []]),
+  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -196,6 +217,14 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
         <form action={formAction} className="space-y-4">
           <input type="hidden" name="schoolId" value={schoolId} />
           <input type="hidden" name="mode" value={mode} />
+          <input type="hidden" name="subject" value={mode === "ANNOUNCEMENT" ? "" : subject} />
+          {[...new Set(targets.filter((target) => target.type === "cohort" && target.checked).map((target) => target.id))].map((id) => (
+            <input key={id} type="hidden" name="targetCohortIds" value={id} />
+          ))}
+          {[...new Set(targets.filter((target) => target.type === "course" && target.checked).map((target) => target.id))].map((id) => (
+            <input key={id} type="hidden" name="targetCourseIds" value={id} />
+          ))}
+          <input type="hidden" name="streamTargets" value={JSON.stringify(streamTargetPayload)} />
 
           <FormError message={state.error} />
 
@@ -242,19 +271,24 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
             </CardContent>
           </Card>
 
-          {/* Subject (optional, for homeroom vs subject) */}
+          {/* A subject must be a real subject configured for a class. */}
           <div className="space-y-2">
-            <Label htmlFor="subject">Subject (optional)</Label>
-            <Input
-              id="subject"
-              name="subject"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="e.g., Mathematics, English Language Arts"
-              maxLength={120}
-            />
+            <Label htmlFor="subject-select">Subject (optional)</Label>
+            <Select
+              value={mode === "ANNOUNCEMENT" ? "none" : subject || "none"}
+              onValueChange={(value) => setSubject(value === "none" ? "" : value)}
+              disabled={mode === "ANNOUNCEMENT" || availableSubjects.length === 0}
+            >
+              <SelectTrigger id="subject-select">
+                <SelectValue placeholder="Class-wide (no subject)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Class-wide (no subject)</SelectItem>
+                {availableSubjects.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+              </SelectContent>
+            </Select>
             <p className="text-xs text-muted-foreground">
-              Leave blank for homeroom / class-wide work. Filled in for subject-specific work.
+              Choose from subjects assigned to this school. Streams and year groups are classes, not subjects.
             </p>
           </div>
 
@@ -290,7 +324,8 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
                           />
                         </div>
                         {cohortTargets.map(target => (
-                          <label key={target.id} className="flex items-center gap-2 py-1 cursor-pointer">
+                          <div key={target.id}>
+                          <label className="flex items-center gap-2 py-1 cursor-pointer">
                             <Checkbox
                               checked={target.checked}
                               onCheckedChange={() => toggleTarget(target.id)}
@@ -304,6 +339,26 @@ export function CreateAssignmentGroupDialog({ schoolId }: CreateAssignmentGroupD
                               )}
                             </span>
                           </label>
+                          {target.type === "course" && target.streamTargets && target.streamTargets.length > 1 && target.checked && (
+                            <div className="ml-7 border-l border-border pl-3">
+                              <p className="text-xs text-muted-foreground">Streams receiving this work</p>
+                              {target.streamTargets.map((stream) => (
+                                <label key={stream.id} className="flex cursor-pointer items-center gap-2 py-1 text-xs">
+                                  <Checkbox
+                                    checked={target.selectedStreamIds?.includes(stream.id) ?? true}
+                                    onCheckedChange={(checked) => setTargets((current) => current.map((entry) => entry.id !== target.id ? entry : {
+                                      ...entry,
+                                      selectedStreamIds: checked
+                                        ? [...new Set([...(entry.selectedStreamIds ?? []), stream.id])]
+                                        : (entry.selectedStreamIds ?? []).filter((id) => id !== stream.id),
+                                    }))}
+                                  />
+                                  {stream.label}
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                          </div>
                         ))}
                       </div>
                     ))}

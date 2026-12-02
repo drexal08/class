@@ -119,6 +119,7 @@ enum MemberStatus {
 enum CourseKind {
   HOMEROOM
   SUBJECT
+  STREAM
 }
 
 enum JoinCodeKind {
@@ -236,6 +237,8 @@ model SchoolMember {
   requestedAt DateTime           @default(now())
   decidedById String?
   decidedAt   DateTime?
+  /// Subjects this teacher is assigned across the school's cohorts.
+  assignedSubjects String[] @default([])
 
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -735,6 +738,8 @@ model Assignment {
   group     AssignmentGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   /// Per-class fields deliberately changed after a group-wide edit.
   overrides Json?
+  /// Stream combinations allowed to receive this assignment; empty means all.
+  targetCombinationIds String[] @default([])
 
   attachments Attachment[]
   rubric      RubricCriterion[] // [+] Module D — "rubric breakdown"

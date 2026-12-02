@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarRange,
+  BookOpen,
   FileText,
   GraduationCap,
   RotateCcw,
@@ -16,6 +17,7 @@ import {
 
 import { ConsoleSidebar } from "@/components/school/console-sidebar";
 import { CodesTab } from "@/components/school/admin-console/codes-tab";
+import { CurriculumTab } from "@/components/school/admin-console/curriculum-tab";
 import { CohortsTab } from "@/components/school/admin-console/cohorts-tab";
 import { DisputesTab } from "@/components/school/admin-console/disputes-tab";
 import { ImportsTab } from "@/components/school/admin-console/imports-tab";
@@ -67,6 +69,12 @@ const TABS: {
     description: "Upload workbooks and review past imports",
   },
   {
+    value: "curriculum",
+    label: "Subjects",
+    icon: <BookOpen className="size-4" />,
+    description: "Set core and subsidiary subjects for each stream",
+  },
+  {
     value: "codes",
     label: "Join Codes",
     icon: <RotateCcw className="size-4" />,
@@ -111,6 +119,7 @@ export interface SchoolAdminLayoutProps {
   reportStudents: Array<{ id: string; name: string; code: string | null }>;
   /** The school's academic streams, for the promotion form. */
   combinations: Combination[];
+  courseSubjects: string[];
 }
 
 export function SchoolAdminLayout({
@@ -123,6 +132,7 @@ export function SchoolAdminLayout({
   reportSettings,
   reportStudents,
   combinations,
+  courseSubjects,
 }: SchoolAdminLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const router = useRouter();
@@ -183,6 +193,7 @@ export function SchoolAdminLayout({
                 members={members}
                 requiresApproval={school.requiresApproval}
                 schoolCode={school.joinCodes[0]?.code ?? null}
+                subjectOptions={courseSubjects}
               />
             )}
             {activeTab === "cohorts" && <CohortsTab cohorts={cohorts} />}
@@ -192,6 +203,14 @@ export function SchoolAdminLayout({
                 schoolId={school.id}
                 cohorts={cohorts}
                 importReadiness={importReadiness}
+              />
+            )}
+            {activeTab === "curriculum" && (
+              <CurriculumTab
+                schoolId={school.id}
+                combinations={combinations}
+                curriculum={reportSettings.curriculum}
+                isCornerstone={school.name.toLocaleLowerCase("en").includes("cornerstone leadership academy")}
               />
             )}
             {activeTab === "codes" && (

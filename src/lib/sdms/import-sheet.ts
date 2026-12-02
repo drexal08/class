@@ -3,7 +3,12 @@ import "server-only";
 import type { Auth } from "firebase-admin/auth";
 
 import { prisma } from "@/lib/prisma";
-import { LEVELS, subjectsFor, type Level } from "@/lib/bridge/combinations";
+import {
+  combinationCodeForStream,
+  LEVELS,
+  subjectsFor,
+  type Level,
+} from "@/lib/bridge/combinations";
 import { generateCourseCode, generateJoinCode } from "@/lib/sdms/codes";
 import {
   defaultCohortPassword,
@@ -11,6 +16,7 @@ import {
   normalizeGrade,
 } from "@/lib/sdms/import-normalization";
 import { importSheetStudents, inChunks } from "@/lib/sdms/import-students";
+import { readSchoolReportCardSettings, type CurriculumSubject } from "@/lib/school/report-card";
 import type { ParsedCohortSheet, WorkbookIssue } from "@/lib/sdms/workbook-parser";
 
 export type SheetImportInput = {
@@ -63,34 +69,31 @@ function bridgeLevelForGrade(grade: string): Level | null {
     : null;
 }
 
-/** The imported CLABridge stream labels and the estimator's canonical codes. */
-function bridgeCombinationCode(stream: string, level: Level): string {
-  const key = normalizeAlias(stream);
-  const compactKey = key.replace(/\s+/g, "");
-  if (level !== "s6") {
-    if (compactKey === "ms1") return "MPCB";
-    if (compactKey === "ms2") return "MPEG";
-    if (compactKey === "aandh" || compactKey === "ah" || compactKey === "artsandhumanities") {
-      return "HLPG";
-    }
-  }
-  return compactKey.toUpperCase();
-}
-
 /** Subjects become classes of their own, shared by the streams that take them. */
 function subjectStreamGroups(
   sheets: ParsedCohortSheet[],
   grade: string,
+  streams: Map<string, StreamRow>,
+  curriculum: Record<string, CurriculumSubject[]>,
+  allowBridgeDefaults: boolean,
 ): SubjectStreamGroup[] {
   const level = bridgeLevelForGrade(grade);
   if (!level) return [];
 
   const groups = new Map<string, { subject: string; streams: Set<string> }>();
   for (const sheet of sheets) {
-    const code = bridgeCombinationCode(sheet.combination, level);
+    const stream = streams.get(sheet.combination);
+    const saved = stream ? curriculum[stream.id] : undefined;
+    const code = combinationCodeForStream(sheet.combination, level);
     const combination = LEVELS[level].combos.find((item) => item.code === code);
-    if (!combination) continue;
-    for (const subject of subjectsFor(level, combination)) {
+    const subjects = saved ?? (allowBridgeDefaults && combination
+      ? subjectsFor(level, combination).map((subject) => ({
+          name: subject.name,
+          kind: combination.cores.includes(subject.name) ? "CORE" as const : "SUBSIDIARY" as const,
+          credits: subject.weight,
+        }))
+      : []);
+    for (const subject of subjects) {
       const key = normalizeAlias(subject.name);
       const group = groups.get(key) ?? {
         subject: subject.name,
@@ -139,11 +142,13 @@ export async function importCohort(
   const cohortLabel = cohortGrade || head.label;
   const school = await prisma.school.findUnique({
     where: { id: schoolId },
-    select: { name: true },
+    select: { name: true, reportCardSettings: true },
   });
   const isCornerstone = Boolean(
     school?.name.toLocaleLowerCase("en").includes("cornerstone leadership academy"),
   );
+  const curriculum = readSchoolReportCardSettings(school?.reportCardSettings, school?.name).curriculum;
+  const hasSchoolCurriculum = Object.keys(curriculum).length > 0;
 
   // The streams of the class. They are the school's own streams: the import
   // matches the workbook's name to the one the school already uses, and
@@ -261,7 +266,7 @@ export async function importCohort(
     // The class of the stream. It lives inside the cohort, so the teacher
     // finds MS1 under S4 rather than as a class of its own.
     const existingClass = (await prisma.course.findFirst({
-      where: { cohortId: cohort.id, subject: stream.name, kind: "SUBJECT" },
+      where: { cohortId: cohort.id, combinationId: stream.id, kind: "STREAM" },
       select: { id: true, code: true },
     })) as CourseRow | null;
     const streamClass =
@@ -271,10 +276,10 @@ export async function importCohort(
           cohortId: cohort.id,
           schoolId,
           combinationId: stream.id,
-          kind: "SUBJECT",
+          kind: "STREAM",
           name: stream.name,
-          subject: stream.name,
-          code: generateCourseCode("SUBJECT"),
+          subject: null,
+          code: generateCourseCode("STREAM"),
           teacherId: actorId,
         },
         select: { id: true, code: true },
@@ -377,8 +382,8 @@ export async function importCohort(
     });
   }
 
-  if (isCornerstone) {
-    const subjectGroups = subjectStreamGroups(sheets, cohort.grade);
+  if (isCornerstone || hasSchoolCurriculum) {
+    const subjectGroups = subjectStreamGroups(sheets, cohort.grade, streams, curriculum, isCornerstone);
     for (const group of subjectGroups) {
       const streamRows = group.streams
         .map((name) => streams.get(name))
@@ -466,6 +471,23 @@ export async function importCohort(
         where: { userId_courseId: { userId: actorId, courseId: course.id } },
         create: { userId: actorId, courseId: course.id, role: "TEACHER", active: true },
         update: { active: true, role: "TEACHER" },
+      });
+
+      const assignedTeachers = (await prisma.schoolMember.findMany({
+        where: {
+          schoolId,
+          status: "ACTIVE",
+          role: "TEACHER",
+          assignedSubjects: { has: group.subject },
+        },
+        select: { userId: true },
+      })) as Array<{ userId: string }>;
+      await inChunks(assignedTeachers, 10, async (teacher) => {
+        await prisma.enrollment.upsert({
+          where: { userId_courseId: { userId: teacher.userId, courseId: course.id } },
+          create: { userId: teacher.userId, courseId: course.id, role: "TEACHER", active: true },
+          update: { role: "TEACHER", active: true, leftAt: null },
+        });
       });
     }
   }

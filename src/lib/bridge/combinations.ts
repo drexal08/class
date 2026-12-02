@@ -97,6 +97,29 @@ export function subjectsFor(
   ];
 }
 
+/** Resolve workbook stream labels and school aliases to CLA Bridge codes. */
+export function combinationCodeForStream(stream: string, level: Level): string | null {
+  const key = stream.toLocaleLowerCase("en").replace(/[^a-z0-9]/g, "");
+  const aliases: Record<string, string> = {
+    ms1: "MPCB",
+    mathandsciencestreamone: "MPCB",
+    mathematicsandsciencestreamone: "MPCB",
+    mathandsciencestream1: "MPCB",
+    mathematicsandsciencestream1: "MPCB",
+    ms2: "MPEG",
+    mathandsciencestreamtwo: "MPEG",
+    mathematicsandsciencestreamtwo: "MPEG",
+    mathandsciencestream2: "MPEG",
+    mathematicsandsciencestream2: "MPEG",
+    ah: "HLPG",
+    aandh: "HLPG",
+    artsandhumanities: "HLPG",
+    artsandhumanitiesstream: "HLPG",
+  };
+  const code = aliases[key] ?? key.toUpperCase();
+  return LEVELS[level].combos.some((combo) => combo.code === code) ? code : null;
+}
+
 export function isLevel(value: unknown): value is Level {
   return value === "s4" || value === "s5" || value === "s6";
 }

@@ -138,7 +138,7 @@ export default async function SchoolDetailPage({
                   <div>
                     <p className="font-medium">{course.name}</p>
                     <p className="text-sm text-muted-foreground">
-                      {course.kind === "HOMEROOM" ? "Homeroom" : course.subject ?? "Subject"}
+                      {course.kind === "HOMEROOM" ? "Homeroom" : course.kind === "STREAM" ? "Stream roster" : course.subject ?? "Subject"}
                     </p>
                   </div>
                   <Badge variant="outline">{course.kind}</Badge>

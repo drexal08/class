@@ -8,11 +8,16 @@ import { Prisma } from "@prisma/client";
 import { AuthError, requireUser, runAction } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { requireSchoolAdmin, requireSuperuser } from "@/lib/sdms/access";
-import { generateJoinCode, normalizeJoinCode } from "@/lib/sdms/codes";
+import { generateCourseCode, generateJoinCode, normalizeJoinCode } from "@/lib/sdms/codes";
 import type { ActionState } from "@/lib/types";
 import { emailSchema, firstIssue } from "@/lib/validators";
 
 const schoolNameSchema = z.string().trim().min(2, "Enter the school name").max(120);
+const curriculumSubjectSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  kind: z.enum(["CORE", "SUBSIDIARY"]),
+  credits: z.number().min(0).max(20),
+});
 const createSchoolSchema = z.object({
   name: schoolNameSchema,
   adminEmail: z.union([z.literal(""), emailSchema]).optional(),
@@ -250,24 +255,182 @@ export async function ensureSchoolJoinCodeAction(
   });
 }
 
+export async function saveStreamCurriculumAction(
+  schoolId: string,
+  combinationId: string,
+  subjects: unknown,
+): Promise<ActionState> {
+  return runAction(async () => {
+    const actor = await requireSchoolAdmin(schoolId);
+    const parsed = z.array(curriculumSubjectSchema).max(50).safeParse(subjects);
+    if (!parsed.success) return { error: "Enter up to 50 valid subjects" };
+    const names = parsed.data.map((subject) => subject.name.toLocaleLowerCase("en"));
+    if (new Set(names).size !== names.length) {
+      return { error: "Each subject may appear only once in a stream" };
+    }
+    const combination = await prisma.combination.findFirst({
+      where: { id: combinationId, schoolId },
+      select: { id: true, name: true },
+    });
+    if (!combination) return { error: "That stream does not belong to this school" };
+    const school = await prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { reportCardSettings: true },
+    });
+    if (!school) return { error: "School not found" };
+    const stored = school.reportCardSettings && typeof school.reportCardSettings === "object"
+      ? school.reportCardSettings as Record<string, unknown>
+      : {};
+    const existingCurriculum = stored.curriculum && typeof stored.curriculum === "object"
+      ? stored.curriculum as Record<string, unknown>
+      : {};
+    const curriculum = {
+      ...existingCurriculum,
+      [combinationId]: parsed.data,
+    };
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.school.update({
+        where: { id: schoolId },
+        data: { reportCardSettings: { ...stored, curriculum } as Prisma.InputJsonValue },
+      });
+      const streamCourses = (await tx.course.findMany({
+        where: { schoolId, combinationId, kind: "STREAM", archived: false },
+        select: { id: true, cohortId: true },
+      })) as Array<{ id: string; cohortId: string | null }>;
+      for (const streamCourse of streamCourses) {
+        if (!streamCourse.cohortId) continue;
+        const students = (await tx.enrollment.findMany({
+          where: { courseId: streamCourse.id, role: "STUDENT", active: true },
+          select: { userId: true },
+        })) as Array<{ userId: string }>;
+        for (const subject of parsed.data) {
+          const existing = (await tx.course.findFirst({
+            where: { cohortId: streamCourse.cohortId, subject: subject.name, kind: "SUBJECT" },
+            select: { id: true, code: true, section: true },
+          })) as { id: string; code: string; section: string | null } | null;
+          const streamNames = new Set(
+            (existing?.section ?? "").split(",").map((name) => name.trim()).filter(Boolean),
+          );
+          streamNames.add(combination.name);
+          const course = existing
+            ? await tx.course.update({
+                where: { id: existing.id },
+                data: {
+                  name: subject.name,
+                  section: [...streamNames].join(", "),
+                  combinationId: streamNames.size === 1 ? combinationId : null,
+                },
+                select: { id: true, code: true },
+              })
+            : await tx.course.create({
+                data: {
+                  cohortId: streamCourse.cohortId,
+                  schoolId,
+                  combinationId,
+                  kind: "SUBJECT",
+                  name: subject.name,
+                  subject: subject.name,
+                  section: combination.name,
+                  code: generateCourseCode("SUBJECT"),
+                  teacherId: actor.user.id,
+                },
+                select: { id: true, code: true },
+              });
+          const hasJoinCode = await tx.joinCode.findFirst({
+            where: { courseId: course.id, kind: "COURSE" },
+            select: { id: true },
+          });
+          if (!hasJoinCode) {
+            await tx.joinCode.create({
+              data: { code: course.code, kind: "COURSE", schoolId, courseId: course.id },
+            });
+          }
+          for (const student of students) {
+            await tx.enrollment.upsert({
+              where: { userId_courseId: { userId: student.userId, courseId: course.id } },
+              create: { userId: student.userId, courseId: course.id, role: "STUDENT", active: true },
+              update: { active: true, leftAt: null },
+            });
+          }
+          const assignedTeachers = (await tx.schoolMember.findMany({
+            where: { schoolId, status: "ACTIVE", role: "TEACHER", assignedSubjects: { has: subject.name } },
+            select: { userId: true },
+          })) as Array<{ userId: string }>;
+          for (const teacher of assignedTeachers) {
+            await tx.enrollment.upsert({
+              where: { userId_courseId: { userId: teacher.userId, courseId: course.id } },
+              create: { userId: teacher.userId, courseId: course.id, role: "TEACHER", active: true },
+              update: { role: "TEACHER", active: true, leftAt: null },
+            });
+          }
+        }
+      }
+      await tx.auditEvent.create({
+        data: {
+          schoolId,
+          actorId: actor.user.id,
+          action: "STREAM_CURRICULUM_UPDATED",
+          targetType: "Combination",
+          targetId: combinationId,
+          metadata: { stream: combination.name, subjects: parsed.data },
+        },
+      });
+    });
+    revalidatePath(`/admin?school=${schoolId}`);
+    revalidatePath("/reports");
+  });
+}
+
 export async function reviewTeacherJoinAction(
   schoolId: string,
   memberId: string,
   decision: "ACTIVE" | "REJECTED",
+  assignedSubjects: string[] = [],
 ): Promise<ActionState> {
   return runAction(async () => {
     const actor = await requireSchoolAdmin(schoolId);
-    const member = await prisma.schoolMember.findFirst({
+    const member = (await prisma.schoolMember.findFirst({
       where: { id: memberId, schoolId },
       select: { id: true, userId: true },
-    });
+    })) as { id: string; userId: string } | null;
     if (!member) return { error: "That join request no longer exists" };
+
+    const subjects = [...new Set(assignedSubjects.map((value) => value.trim()).filter(Boolean))];
+    if (decision === "ACTIVE" && subjects.length > 0) {
+      const valid = (await prisma.course.findMany({
+        where: { schoolId, subject: { in: subjects }, kind: "SUBJECT", archived: false },
+        select: { subject: true },
+        distinct: ["subject"],
+      })) as Array<{ subject: string | null }>;
+      const validSubjects = new Set(valid.map((course) => course.subject).filter((value): value is string => Boolean(value)));
+      if (subjects.some((subject) => !validSubjects.has(subject))) {
+        return { error: "One or more selected subjects are no longer available" };
+      }
+    }
 
     await prisma.$transaction(async (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => {
       await tx.schoolMember.update({
         where: { id: member.id },
-        data: { status: decision, decidedById: actor.user.id, decidedAt: new Date() },
+        data: {
+          status: decision,
+          assignedSubjects: decision === "ACTIVE" ? subjects : [],
+          decidedById: actor.user.id,
+          decidedAt: new Date(),
+        },
       });
+      if (decision === "ACTIVE" && subjects.length > 0) {
+        const courses = (await tx.course.findMany({
+          where: { schoolId, subject: { in: subjects }, kind: "SUBJECT", archived: false },
+          select: { id: true },
+        })) as Array<{ id: string }>;
+        for (const course of courses) {
+          await tx.enrollment.upsert({
+            where: { userId_courseId: { userId: member.userId, courseId: course.id } },
+            create: { userId: member.userId, courseId: course.id, role: "TEACHER", active: true },
+            update: { role: "TEACHER", active: true, leftAt: null },
+          });
+        }
+      }
       await tx.auditEvent.create({
         data: {
           schoolId,
@@ -279,6 +442,69 @@ export async function reviewTeacherJoinAction(
       });
     });
     revalidatePath(`/admin?school=${schoolId}`);
+  });
+}
+
+export async function assignTeacherSubjectsAction(
+  schoolId: string,
+  memberId: string,
+  assignedSubjects: string[],
+): Promise<ActionState> {
+  return runAction(async () => {
+    const actor = await requireSchoolAdmin(schoolId);
+    const subjects = [...new Set(assignedSubjects.map((value) => value.trim()).filter(Boolean))];
+    if (subjects.length > 100 || subjects.some((subject) => subject.length > 120)) {
+      return { error: "Choose valid subjects" };
+    }
+    const member = (await prisma.schoolMember.findFirst({
+      where: { id: memberId, schoolId, status: "ACTIVE", role: "TEACHER" },
+      select: { id: true, userId: true, assignedSubjects: true },
+    })) as { id: string; userId: string; assignedSubjects: string[] } | null;
+    if (!member) return { error: "That active teacher could not be found" };
+
+    const courses = (await prisma.course.findMany({
+      where: { schoolId, kind: "SUBJECT", archived: false, subject: { in: subjects } },
+      select: { id: true, subject: true },
+    })) as Array<{ id: string; subject: string | null }>;
+    const available = new Set(courses.map((course) => course.subject).filter((value): value is string => Boolean(value)));
+    if (subjects.some((subject) => !available.has(subject))) {
+      return { error: "One or more selected subjects are no longer available" };
+    }
+
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.schoolMember.update({ where: { id: member.id }, data: { assignedSubjects: subjects } });
+      const removed = member.assignedSubjects.filter((subject) => !subjects.includes(subject));
+      if (removed.length > 0) {
+        const oldCourses = (await tx.course.findMany({
+          where: { schoolId, subject: { in: removed }, kind: "SUBJECT", teacherId: { not: member.userId } },
+          select: { id: true },
+        })) as Array<{ id: string }>;
+        await tx.enrollment.updateMany({
+          where: { userId: member.userId, role: "TEACHER", courseId: { in: oldCourses.map((course) => course.id) } },
+          data: { active: false, leftAt: new Date() },
+        });
+      }
+      for (const course of courses) {
+        await tx.enrollment.upsert({
+          where: { userId_courseId: { userId: member.userId, courseId: course.id } },
+          create: { userId: member.userId, courseId: course.id, role: "TEACHER", active: true },
+          update: { role: "TEACHER", active: true, leftAt: null },
+        });
+      }
+      await tx.auditEvent.create({
+        data: {
+          schoolId,
+          actorId: actor.user.id,
+          action: "TEACHER_SUBJECTS_ASSIGNED",
+          targetType: "SchoolMember",
+          targetId: member.id,
+          metadata: { subjects },
+        },
+      });
+    });
+
+    revalidatePath(`/admin?school=${schoolId}`);
+    revalidatePath("/dashboard");
   });
 }
 

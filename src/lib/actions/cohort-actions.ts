@@ -316,7 +316,7 @@ export async function rotateJoinCodeAction(
         if (!course || course.cohortId !== cohortId) {
           throw new Error("Course not found in this cohort");
         }
-        const newCode = generateCourseCode(course.kind === "HOMEROOM" ? "HOMEROOM" : "SUBJECT");
+        const newCode = generateCourseCode(course.kind);
         await tx.course.update({
           where: { id: courseId },
           data: { code: newCode },
@@ -431,7 +431,7 @@ export async function rotateCourseCodeAction(
       if (!course || course.cohortId !== cohortId) {
         throw new Error("Course not found in this cohort");
       }
-      const newCode = generateCourseCode(course.kind === "HOMEROOM" ? "HOMEROOM" : "SUBJECT");
+      const newCode = generateCourseCode(course.kind);
       await tx.course.update({
         where: { id: courseId },
         data: { code: newCode },

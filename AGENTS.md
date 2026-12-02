@@ -77,6 +77,16 @@ report cards are native to LMS Core. School-record calculations must not read
 from AcademicBridge. The Bridge estimator has its own optional legacy marks
 import; keep that integration isolated from school records.
 
+School cohorts contain grade-wide membership. `CourseKind.STREAM` courses are
+roster-only and identify a student's stream; they are never report-card subjects.
+`CourseKind.SUBJECT` courses represent real curricular subjects and may be
+shared across streams. School-admin curricula are stored in the school's report
+card settings JSON; subject marks and report rows use the same stream mapping.
+Teacher subject assignments live on `SchoolMember.assignedSubjects` and are
+materialised as teacher enrollments on existing and newly imported subject
+courses. Assignment `targetCombinationIds` restrict student visibility and
+submission to selected streams; an empty list means the whole course roster.
+
 - Domain rules and tests: `src/lib/school/*` (`grading`, `attendance`, `schedule`,
   `validation`)
 - Reads: `src/lib/data/school.ts`

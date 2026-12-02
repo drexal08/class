@@ -111,7 +111,7 @@ export async function listPlatformSchools(): Promise<PlatformSchoolView[]> {
 
 export async function getSchoolAdminOverview(schoolId: string) {
   await requireSchoolAdmin(schoolId);
-  return prisma.school.findUnique({
+  const school = await prisma.school.findUnique({
     where: { id: schoolId },
     select: {
       id: true,
@@ -126,6 +126,7 @@ export async function getSchoolAdminOverview(schoolId: string) {
           id: true,
           role: true,
           status: true,
+          assignedSubjects: true,
           requestedAt: true,
           user: {
             select: { id: true, displayName: true, email: true, avatarUrl: true },
@@ -157,6 +158,20 @@ export async function getSchoolAdminOverview(schoolId: string) {
       },
     },
   });
+  if (!school) return null;
+  const courseSubjects = (await prisma.course.findMany({
+    where: { schoolId, archived: false, kind: "SUBJECT", subject: { not: null } },
+    select: { subject: true, combination: { select: { name: true } } },
+    distinct: ["subject"],
+    orderBy: { subject: "asc" },
+  })) as Array<{ subject: string | null; combination: { name: string } | null }>;
+  return {
+    ...school,
+    courseSubjects: courseSubjects
+      .filter((course) => course.subject && course.subject !== course.combination?.name)
+      .map((course) => course.subject!)
+      .sort((a, b) => a.localeCompare(b)),
+  };
 }
 
 /** Every school, for the platform-wide consoles. */

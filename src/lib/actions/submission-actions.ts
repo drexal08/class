@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { courseChannel, publish, userChannel } from "@/lib/realtime/server";
 import { canSubmitWork, rubricScoreError } from "@/lib/rules";
 import { materialiseAssignmentGrade } from "@/lib/school/assignment-grade";
+import { studentMatchesStreamTarget } from "@/lib/school/stream-target";
 import type { ActionState } from "@/lib/types";
 import {
   firstIssue,
@@ -36,9 +37,13 @@ export async function ensureOwnSubmissionAction(
 
   const assignment = await prisma.assignment.findFirst({
     where: { id: assignmentId, courseId, published: true },
-    select: { id: true, type: true },
+    select: { id: true, type: true, targetCombinationIds: true },
   });
   if (!assignment || assignment.type === "MATERIAL") return;
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { cohortId: true } });
+  if (!(await studentMatchesStreamTarget(context.user.id, course?.cohortId ?? null, assignment.targetCombinationIds))) {
+    throw new AuthError("This work was assigned to another stream");
+  }
 
   await prisma.submission.upsert({
     where: {
@@ -72,7 +77,7 @@ export async function ensureSubmissionForStudentAction(
     const [assignment, enrollment] = await Promise.all([
       prisma.assignment.findFirst({
         where: { id: assignmentId, courseId },
-        select: { id: true, type: true },
+        select: { id: true, type: true, targetCombinationIds: true },
       }),
       prisma.enrollment.findUnique({
         where: { userId_courseId: { userId: studentId, courseId } },
@@ -85,6 +90,10 @@ export async function ensureSubmissionForStudentAction(
     }
     if (!enrollment || enrollment.role !== "STUDENT") {
       throw new AuthError("That student is not enrolled in this class");
+    }
+    const course = await prisma.course.findUnique({ where: { id: courseId }, select: { cohortId: true } });
+    if (!(await studentMatchesStreamTarget(studentId, course?.cohortId ?? null, assignment.targetCombinationIds))) {
+      throw new AuthError("That student is not in a selected stream");
     }
 
     await prisma.submission.upsert({
@@ -121,6 +130,7 @@ export async function submitWorkAction(
         title: true,
         acceptingSubmissions: true,
         allowLateSubmissions: true,
+        targetCombinationIds: true,
       },
     });
     if (!assignment) return { error: "That assignment no longer exists" };
@@ -129,6 +139,10 @@ export async function submitWorkAction(
     }
     if (!assignment.acceptingSubmissions) {
       return { error: "This assignment is not accepting submissions" };
+    }
+    const course = await prisma.course.findUnique({ where: { id: courseId }, select: { cohortId: true } });
+    if (!(await studentMatchesStreamTarget(context.user.id, course?.cohortId ?? null, assignment.targetCombinationIds))) {
+      return { error: "This work was assigned to another stream" };
     }
 
     const existing = await prisma.submission.findUnique({

@@ -124,7 +124,7 @@ function CourseCodesSection({ cohorts, rotatingCourse, onRotate }: { cohorts: Co
                 <div>
                   <p className="font-medium">{course.name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {course.kind === "HOMEROOM" ? "Homeroom" : "Subject"} ·{" "}
+                    {course.kind === "HOMEROOM" ? "Homeroom" : course.kind === "STREAM" ? "Stream" : "Subject"} ·{" "}
                     <code className="font-mono">{course.code}</code>
                   </p>
                 </div>

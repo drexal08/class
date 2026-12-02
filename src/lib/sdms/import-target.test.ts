@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { ParsedCohortSheet } from "./workbook-parser";
+import { normalizeGrade } from "./import-normalization";
 import {
   assignStudentsToStreams,
   groupSheetsByCohort,
@@ -18,8 +19,8 @@ function sheet(
     sheetName: `${label} ${combination}`,
     label,
     schoolName: null,
-    grade: "S4",
-    rawGrade: "S4",
+    grade: normalizeGrade(label) ?? "S4",
+    rawGrade: normalizeGrade(label) ?? "S4",
     combination,
     normalizedCombination: combination.toLowerCase(),
     academicYear: { startYear, label: `${startYear}/${startYear + 1}` },

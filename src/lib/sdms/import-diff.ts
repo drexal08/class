@@ -171,7 +171,7 @@ export async function computeSheetDiff(
   let leftTheClass = 0;
   if (cohort) {
     const streamClass = (await prisma.course.findFirst({
-      where: { cohortId: cohort.id, subject: sheet.combination, kind: "SUBJECT" },
+      where: { cohortId: cohort.id, combination: { name: sheet.combination }, kind: "STREAM" },
       select: { id: true },
     })) as { id: string } | null;
     if (streamClass) {

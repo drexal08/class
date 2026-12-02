@@ -2,6 +2,7 @@ import "server-only";
 
 import { requireCourseAccess } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
+import { studentMatchesStreamTarget } from "@/lib/school/stream-target";
 import {
   visibleFeedbackForStudent,
   visibleGradeForStudent,
@@ -79,6 +80,7 @@ export async function listAssignments(
       topicId: true,
       published: true,
       createdAt: true,
+      targetCombinationIds: true,
       _count: { select: { submissions: true } },
       submissions: context.isTeacher
         ? {
@@ -92,7 +94,19 @@ export async function listAssignments(
     },
   });
 
-  return assignments.map((assignment: {
+  const visibleAssignments = context.isTeacher
+    ? assignments
+    : await Promise.all(assignments.map(async (assignment: (typeof assignments)[number]) => ({
+        assignment,
+        visible: await studentMatchesStreamTarget(
+          context.user.id,
+          context.cohortId,
+          assignment.targetCombinationIds,
+        ),
+      }))).then((rows) => rows.filter((row) => row.visible).map((row) => row.assignment));
+
+  return visibleAssignments.map((assignment: {
+    targetCombinationIds: string[];
     submissions: Array<{ id: string; status: import("@/generated/prisma/client").$Enums.SubmissionState; grade: number | null }>;
     id: string;
     title: string;
@@ -177,6 +191,7 @@ export async function getAssignment(
       acceptingSubmissions: true,
       allowLateSubmissions: true,
       createdAt: true,
+      targetCombinationIds: true,
       courseId: true,
       topic: { select: { id: true, name: true } },
       attachments: attachmentSelect,
@@ -194,8 +209,14 @@ export async function getAssignment(
     },
   });
   if (!assignment) return null;
+  if (!context.isTeacher && !(await studentMatchesStreamTarget(
+    context.user.id,
+    context.cohortId,
+    assignment.targetCombinationIds,
+  ))) return null;
 
-  return { ...assignment, viewerIsTeacher: context.isTeacher };
+  const { targetCombinationIds: _targets, ...visibleAssignment } = assignment;
+  return { ...visibleAssignment, viewerIsTeacher: context.isTeacher };
 }
 
 /** The signed-in student's own submission. Never takes a studentId argument. */

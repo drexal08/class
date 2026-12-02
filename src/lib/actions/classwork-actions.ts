@@ -289,6 +289,7 @@ export async function createAssignmentGroupAction(
       mode: formData.get("mode") ?? "SINGLE",
       targetCohortIds: formData.getAll("targetCohortIds").map(String),
       targetCourseIds: formData.getAll("targetCourseIds").map(String),
+      streamTargets: formData.get("streamTargets") ?? undefined,
       description: formData.get("description"),
       type: formData.get("type") ?? "ASSIGNMENT",
       maxPoints: formData.get("maxPoints") ?? 100,
@@ -303,10 +304,39 @@ export async function createAssignmentGroupAction(
     const user = await requireUser();
     if (user.role === "STUDENT") throw new AuthError("Only teachers can create classwork");
 
-    const { schoolId, title, subject, mode, targetCohortIds, targetCourseIds, description, type, maxPoints, dueDate, topicId, published, acceptingSubmissions, allowLateSubmissions } = parsed.data;
+    const { schoolId, title, subject, mode, targetCohortIds, targetCourseIds, streamTargets, description, type, maxPoints, dueDate, topicId, published, acceptingSubmissions, allowLateSubmissions } = parsed.data;
+
+    let selectedStreamsByCourse: Record<string, string[]> = {};
+    if (streamTargets) {
+      try {
+        const parsedTargets: unknown = JSON.parse(streamTargets);
+        if (!parsedTargets || typeof parsedTargets !== "object" || Array.isArray(parsedTargets)) {
+          return { error: "Invalid stream selection" };
+        }
+        selectedStreamsByCourse = Object.fromEntries(
+          Object.entries(parsedTargets).map(([courseId, ids]) => {
+            if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string")) {
+              throw new Error("Invalid stream selection");
+            }
+            return [courseId, [...new Set(ids as string[])]];
+          }),
+        );
+      } catch {
+        return { error: "Invalid stream selection" };
+      }
+    }
 
     // Resolve target courses
-    let courses: Array<{ id: string; cohortId: string | null; schoolId: string | null }> = [];
+    let courses: Array<{
+      id: string;
+      cohortId: string | null;
+      teacherId: string;
+      schoolId: string | null;
+      kind: "SUBJECT" | "STREAM" | "HOMEROOM";
+      subject: string | null;
+      section: string | null;
+      combinationId: string | null;
+    }> = [];
 
     if (targetCohortIds.length > 0) {
       const cohortCourses = await prisma.course.findMany({
@@ -314,7 +344,7 @@ export async function createAssignmentGroupAction(
           cohortId: { in: targetCohortIds },
           archived: false,
         },
-        select: { id: true, cohortId: true, schoolId: true },
+        select: { id: true, cohortId: true, teacherId: true, schoolId: true, kind: true, subject: true, section: true, combinationId: true },
       });
       courses.push(...cohortCourses);
     }
@@ -325,7 +355,7 @@ export async function createAssignmentGroupAction(
           id: { in: targetCourseIds },
           archived: false,
         },
-        select: { id: true, cohortId: true, schoolId: true },
+          select: { id: true, cohortId: true, teacherId: true, schoolId: true, kind: true, subject: true, section: true, combinationId: true },
       });
       // Deduplicate
       const existingIds = new Set(courses.map(c => c.id));
@@ -336,6 +366,65 @@ export async function createAssignmentGroupAction(
 
     if (courses.length === 0) {
       return { error: "No target courses found" };
+    }
+
+    const schoolMembership = schoolId
+      ? await prisma.schoolMember.findFirst({
+          where: { schoolId, userId: user.id, status: "ACTIVE" },
+          select: { role: true, assignedSubjects: true },
+        })
+      : null;
+    const canTargetAllCourses = schoolMembership?.role === "ADMIN" || user.platformRole === "SUPERUSER";
+    if (!canTargetAllCourses) {
+      const cohortIds = new Set(targetCohortIds);
+      const directCourseIds = new Set(targetCourseIds);
+      const assignedSubjects = new Set(schoolMembership?.assignedSubjects ?? []);
+      courses = courses.filter((course) => {
+        const explicitlySelected = directCourseIds.has(course.id)
+          && !(mode === "ANNOUNCEMENT" && course.cohortId && cohortIds.has(course.cohortId));
+        const isAssignedSubject = course.kind === "SUBJECT"
+          && course.subject !== null
+          && assignedSubjects.has(course.subject);
+        const isOwnedCourse = course.teacherId === user.id;
+        const isCohortAnnouncement = mode === "ANNOUNCEMENT"
+          && course.kind === "STREAM"
+          && course.cohortId !== null
+          && cohortIds.has(course.cohortId);
+
+        return isCohortAnnouncement || (explicitlySelected && (isAssignedSubject || isOwnedCourse));
+      });
+    }
+
+    if (courses.length === 0) {
+      return {
+        error: mode === "ANNOUNCEMENT"
+          ? "Select a class you teach or a cohort for a class-wide announcement"
+          : "Select a subject class you teach",
+      };
+    }
+    if (subject && !courses.some((course) => course.kind === "SUBJECT" && course.subject === subject)) {
+      return { error: "Choose a subject configured for one of the selected classes" };
+    }
+
+    const combinations = (await prisma.combination.findMany({
+      where: { schoolId },
+      select: { id: true, name: true },
+    })) as Array<{ id: string; name: string }>;
+    const combinationIdByName = new Map(combinations.map((combination) => [combination.name.toLocaleLowerCase("en"), combination.id]));
+    const chosenStreamIdsByCourse = new Map<string, string[]>();
+    for (const course of courses) {
+      const selected = selectedStreamsByCourse[course.id];
+      if (selected === undefined) continue;
+      const names = course.kind === "STREAM" && course.combinationId
+        ? combinations.filter((combination) => combination.id === course.combinationId).map((combination) => combination.name)
+        : (course.section ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+      const allowed = new Set(names.map((name) => combinationIdByName.get(name.toLocaleLowerCase("en"))).filter((id): id is string => Boolean(id)));
+      if (selected.some((id) => !allowed.has(id))) return { error: "A selected stream does not belong to that subject class" };
+      if (selected.length === 0) return { error: "Choose at least one stream for each selected class" };
+      chosenStreamIdsByCourse.set(course.id, selected);
+    }
+    if (Object.keys(selectedStreamsByCourse).some((id) => !targetCourseIds.includes(id))) {
+      return { error: "Stream choices contain a class that is not selected" };
     }
 
     // Verify all courses belong to the same school (or are global)
@@ -349,14 +438,30 @@ export async function createAssignmentGroupAction(
     for (const course of courses) {
       const access = await prisma.course.findUnique({
         where: { id: course.id },
-        select: { teacherId: true, schoolId: true },
+        select: { teacherId: true, schoolId: true, subject: true },
       });
       if (!access) return { error: `Course ${course.id} not found` };
       const isTeacher = access.teacherId === user.id;
+      const isAssignedTeacher = access.schoolId && access.subject
+        ? Boolean(await prisma.schoolMember.findFirst({
+            where: {
+              schoolId: access.schoolId,
+              userId: user.id,
+              role: "TEACHER",
+              status: "ACTIVE",
+              assignedSubjects: { has: access.subject },
+            },
+            select: { id: true },
+          }))
+        : false;
       const isSchoolAdmin = access.schoolId
         ? await prisma.schoolMember.findFirst({ where: { schoolId: access.schoolId, userId: user.id, role: "ADMIN", status: "ACTIVE" } })
         : false;
-      if (!isTeacher && !isSchoolAdmin && user.platformRole !== "SUPERUSER") {
+      const isCohortAnnouncement = mode === "ANNOUNCEMENT"
+        && targetCohortIds.includes(course.cohortId ?? "")
+        && course.kind === "STREAM"
+        && Boolean(schoolMembership);
+      if (!isTeacher && !isAssignedTeacher && !isSchoolAdmin && !isCohortAnnouncement && user.platformRole !== "SUPERUSER") {
         return { error: `You do not have permission to post to course ${course.id}` };
       }
     }
@@ -380,7 +485,7 @@ export async function createAssignmentGroupAction(
         data: {
           schoolId: targetSchoolId,
           title,
-          subject: subject ?? null,
+          subject: mode === "ANNOUNCEMENT" ? null : subject ?? null,
           mode,
           description: description ?? null,
           type,
@@ -398,6 +503,7 @@ export async function createAssignmentGroupAction(
           data: {
             groupId: group.id,
             courseId: course.id,
+            targetCombinationIds: chosenStreamIdsByCourse.get(course.id) ?? [],
             topicId: topicId ?? null,
             title,
             description: description ?? null,

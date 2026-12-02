@@ -1,7 +1,12 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
-import { LEVELS, subjectsFor, type Level } from "@/lib/bridge/combinations";
+import {
+  combinationCodeForStream,
+  LEVELS,
+  subjectsFor,
+  type Level,
+} from "@/lib/bridge/combinations";
 import {
   buildReportCard,
   columnForCategory,
@@ -14,6 +19,7 @@ import {
   type ReportCard,
   type ReportCardSettings,
   type ReportSubject,
+  type CurriculumSubject,
 } from "@/lib/school/report-card";
 
 /**
@@ -31,9 +37,10 @@ type SubjectReference = {
   core: Set<string>;
   /** The credits each subject carries in the CLA Bridge. */
   credits: Map<string, number>;
+  subjects: CurriculumSubject[];
 };
 
-const EMPTY_REFERENCE: SubjectReference = { core: new Set(), credits: new Map() };
+const EMPTY_REFERENCE: SubjectReference = { core: new Set(), credits: new Map(), subjects: [] };
 
 /**
  * The shapes the Prisma client hands back.
@@ -42,7 +49,14 @@ const EMPTY_REFERENCE: SubjectReference = { core: new Set(), credits: new Map() 
  * read below names the shape it expects instead of trusting the proxy.
  */
 type StudentCourseRow = {
-  course: { id: string; schoolId: string | null; cohortId: string | null };
+  course: {
+    id: string;
+    name: string;
+    subject: string | null;
+    kind: "SUBJECT" | "HOMEROOM" | "STREAM";
+    combination: { name: string } | null;
+    cohort: { label: string; grade: string } | null;
+  };
 };
 
 type RosterRow = {
@@ -68,7 +82,71 @@ type TermRow = {
  * The bridge reference for a student: their combination decides which
  * subjects are core and how many credits each one carries.
  */
-async function subjectReferenceFor(userId: string): Promise<SubjectReference> {
+async function subjectReferenceFor(
+  userId: string,
+  cohort: { id: string; grade: string; schoolId: string } | null,
+): Promise<SubjectReference> {
+  if (cohort) {
+    const streamCourses = (await prisma.enrollment.findMany({
+      where: {
+        userId,
+        role: "STUDENT",
+        active: true,
+        course: { cohortId: cohort.id, kind: "STREAM", combinationId: { not: null } },
+      },
+      select: {
+        course: {
+          select: {
+            id: true,
+            name: true,
+            subject: true,
+            combinationId: true,
+            combination: { select: { name: true } },
+          },
+        },
+      },
+    })) as Array<{ course: {
+      id: string;
+      name: string;
+      subject: string | null;
+      combinationId: string | null;
+      combination: { name: string } | null;
+    } }>;
+    const stream = streamCourses.find((entry) =>
+      entry.course.combination &&
+      (entry.course.name === entry.course.combination.name || entry.course.subject === entry.course.combination.name),
+    )?.course;
+    const levelToken = cohort.grade.match(/S[456]/i)?.[0]?.toLowerCase() as Level | undefined;
+    const level = levelToken && LEVELS[levelToken] ? levelToken : null;
+    const code = stream && level ? combinationCodeForStream(stream.combination?.name ?? "", level) : null;
+    const combination = level && code
+      ? LEVELS[level].combos.find((entry) => entry.code === code)
+      : null;
+    if (stream && level && combination) {
+      const school = await prisma.school.findUnique({
+        where: { id: cohort.schoolId },
+        select: { name: true, reportCardSettings: true },
+      });
+      const configured = readReportCardSettings(school?.reportCardSettings).curriculum[stream.combinationId ?? ""];
+      const isCornerstone = Boolean(school?.name.toLocaleLowerCase("en").includes("cornerstone leadership academy"));
+      const subjects = configured ?? (isCornerstone
+        ? subjectsFor(level, combination).map((subject) => ({
+            name: subject.name,
+            kind: combination.cores.includes(subject.name) ? "CORE" as const : "SUBSIDIARY" as const,
+            credits: subject.weight,
+          }))
+        : []);
+      if (configured !== undefined || subjects.length > 0) {
+        return {
+          core: new Set(subjects.filter((subject) => subject.kind === "CORE").map((subject) => subject.name.toLocaleLowerCase("en"))),
+          credits: new Map(subjects.map((subject) => [subject.name.toLocaleLowerCase("en"), subject.credits])),
+          subjects,
+        };
+      }
+    }
+    return EMPTY_REFERENCE;
+  }
+
   const estimate = await prisma.bridgeEstimate.findFirst({
     where: { userId },
     orderBy: { updatedAt: "desc" },
@@ -82,12 +160,18 @@ async function subjectReferenceFor(userId: string): Promise<SubjectReference> {
   if (!combo) return EMPTY_REFERENCE;
 
   const credits = new Map<string, number>();
-  for (const subject of subjectsFor(level, combo)) {
-    credits.set(subject.name.toLowerCase(), subject.weight);
+  const subjects = subjectsFor(level, combo).map((subject) => ({
+    name: subject.name,
+    kind: combo.cores.includes(subject.name) ? "CORE" as const : "SUBSIDIARY" as const,
+    credits: subject.weight,
+  }));
+  for (const subject of subjects) {
+    credits.set(subject.name.toLowerCase(), subject.credits);
   }
   return {
     core: new Set(combo.cores.map((name) => name.toLowerCase())),
     credits,
+    subjects,
   };
 }
 
@@ -147,6 +231,13 @@ async function courseMarksFor(
           },
         },
       },
+      enrollments: {
+        where: { role: "TEACHER", active: true },
+        take: 1,
+        select: {
+          user: { select: { displayName: true, email: true, nameAsImported: true } },
+        },
+      },
     },
   });
   if (!course) return null;
@@ -201,7 +292,9 @@ async function courseMarksFor(
   return {
     id: course.id,
     name: course.name,
-    teacher:
+    teacher: course.enrollments[0]?.user.displayName ??
+      course.enrollments[0]?.user.nameAsImported ??
+      course.enrollments[0]?.user.email ??
       course.teacher.displayName ??
       course.teacher.nameAsImported ??
       course.teacher.email,
@@ -286,7 +379,7 @@ export async function buildStudentReportCard(
         ...(term.schoolId ? { schoolId: term.schoolId } : {}),
       },
     },
-    select: { cohort: { select: { id: true, label: true } } },
+    select: { cohort: { select: { id: true, label: true, grade: true, schoolId: true } } },
     orderBy: { createdAt: "desc" },
   });
 
@@ -304,11 +397,22 @@ export async function buildStudentReportCard(
           : {}),
       },
     },
-    select: { course: { select: { id: true, schoolId: true, cohortId: true } } },
+    select: {
+      course: {
+        select: {
+          id: true,
+          name: true,
+          subject: true,
+          kind: true,
+          combination: { select: { name: true } },
+          cohort: { select: { label: true, grade: true } },
+        },
+      },
+    },
   })) as StudentCourseRow[];
 
-  const reference = await subjectReferenceFor(studentId);
   const schoolId = term.schoolId ?? (await schoolIdForStudent(studentId));
+  const reference = await subjectReferenceFor(studentId, cohort?.cohort ?? null);
 
   /**
    * One row per subject. Two active classes with the same name (an old stream
@@ -316,6 +420,18 @@ export async function buildStudentReportCard(
    */
   const byName = new Map<string, ReportSubject>();
   for (const enrollment of enrollments) {
+    if (enrollment.course.kind !== "SUBJECT") continue;
+    // Stream roster courses hold the stream's combination name rather than a
+    // mark-bearing subject and must not become a report-card subject row.
+    if (enrollment.course.combination?.name === enrollment.course.subject) continue;
+    const classLabels = [
+      enrollment.course.cohort?.label,
+      enrollment.course.cohort?.grade,
+      enrollment.course.combination?.name,
+    ]
+      .filter((label): label is string => Boolean(label))
+      .map((label) => label.trim().toLocaleLowerCase("en"));
+    if (classLabels.includes((enrollment.course.subject ?? enrollment.course.name).trim().toLocaleLowerCase("en"))) continue;
     const courseId = enrollment.course.id;
     const marks = await courseMarksFor(courseId, studentId);
     if (!marks) continue;
@@ -344,6 +460,18 @@ export async function buildStudentReportCard(
     if (!existing || !existingHasMarks || nextHasMarks) {
       byName.set(key, next);
     }
+  }
+  for (const subject of reference.subjects) {
+    const key = subject.name.trim().toLocaleLowerCase("en");
+    if (byName.has(key)) continue;
+    byName.set(key, {
+      name: subject.name,
+      group: subject.kind === "CORE" ? "Core subjects" : "Subsidiary",
+      columns: Object.fromEntries(REPORT_COLUMNS.map((column) => [column.key, null])),
+      credits: subject.credits,
+      teacher: "",
+      classAverage: null,
+    });
   }
   const subjects = [...byName.values()];
 

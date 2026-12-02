@@ -19,8 +19,8 @@ export function generateJoinCode(kind: SchoolJoinCodeKind): string {
   return `${prefix}${body}`;
 }
 
-export function generateCourseCode(kind: "HOMEROOM" | "SUBJECT"): string {
-  const prefix = kind === "HOMEROOM" ? "HR-" : "CL-";
+export function generateCourseCode(kind: "HOMEROOM" | "SUBJECT" | "STREAM"): string {
+  const prefix = kind === "HOMEROOM" ? "HR-" : kind === "STREAM" ? "ST-" : "CL-";
   let body = "";
   for (let index = 0; index < BODY_LENGTH; index += 1) {
     body += ALPHABET[randomInt(0, ALPHABET.length)];

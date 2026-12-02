@@ -153,6 +153,7 @@ export const createAssignmentGroupSchema = z.object({
   mode: assignmentModeSchema.default("SINGLE"),
   targetCohortIds: z.array(id).default([]),
   targetCourseIds: z.array(id).default([]),
+  streamTargets: z.string().max(20_000).optional(),
   description: optionalText(10_000),
   type: assignmentTypeSchema.default("ASSIGNMENT"),
   maxPoints: z.coerce.number().int().min(0).max(10_000).default(100),

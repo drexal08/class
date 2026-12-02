@@ -149,6 +149,14 @@ export type ReportCardSettings = {
   showClassAverage: boolean;
   /** The report cards the students may open: a cohort, for a term. */
   published: ReportCardPublication[];
+  /** Per-stream subjects configured by the school admin. */
+  curriculum: Record<string, CurriculumSubject[]>;
+};
+
+export type CurriculumSubject = {
+  name: string;
+  kind: "CORE" | "SUBSIDIARY";
+  credits: number;
 };
 
 /**
@@ -198,6 +206,7 @@ export const DEFAULT_REPORT_CARD_SETTINGS: ReportCardSettings = {
   extraNotes: [],
   showClassAverage: true,
   published: [],
+  curriculum: {},
 };
 
 /** Cornerstone Leadership Academy's real report-card template and details. */
@@ -223,6 +232,7 @@ export const CORNERSTONE_REPORT_CARD_SETTINGS: ReportCardSettings = {
   extraNotes: [],
   showClassAverage: true,
   published: [],
+  curriculum: {},
 };
 
 export function isCornerstoneLeadershipSchool(name: string | null | undefined) {
@@ -327,7 +337,31 @@ export function readReportCardSettings(
       : [],
     showClassAverage: row.showClassAverage !== false,
     published: publicationsFrom(row.published),
+    curriculum: curriculumFrom(row.curriculum),
   };
+}
+
+function curriculumFrom(value: unknown): Record<string, CurriculumSubject[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, CurriculumSubject[]> = {};
+  for (const [combinationId, entries] of Object.entries(value)) {
+    if (!Array.isArray(entries)) continue;
+    const seen = new Set<string>();
+    result[combinationId] = entries.flatMap((entry) => {
+      if (!entry || typeof entry !== "object") return [];
+      const row = entry as Record<string, unknown>;
+      const name = text(row.name).trim();
+      const key = name.toLocaleLowerCase("en");
+      const kind: CurriculumSubject["kind"] | null = row.kind === "CORE" || row.kind === "SUBSIDIARY" ? row.kind : null;
+      const credits = Number(row.credits);
+      if (!name || name.length > 120 || !kind || !Number.isFinite(credits) || credits < 0 || credits > 20 || seen.has(key)) {
+        return [];
+      }
+      seen.add(key);
+      return [{ name, kind, credits }];
+    }).slice(0, 50);
+  }
+  return result;
 }
 
 /** The published entries, read defensively: a half-written row is dropped. */

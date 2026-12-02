@@ -71,6 +71,10 @@ describe("SDMS workbook parser", () => {
     assert.equal(result.totalRows, 3);
     assert.equal(result.errors.length, 0);
     assert.ok(result.warnings.some((warning) => warning.message.includes("no student table")));
+    assert.equal(
+      result.warnings.some((warning) => warning.message.includes("inherited from another sheet")),
+      false,
+    );
     assert.equal(result.sheets[0]?.metadataSources.academicYear, "F1");
   });
 

@@ -104,6 +104,7 @@ export default async function SchoolAdminPage({
         reportSettings={reportSettings}
         reportStudents={reportStudents}
         combinations={overview.combinations}
+        courseSubjects={overview.courseSubjects}
       />
     );
   }

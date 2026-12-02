@@ -278,11 +278,13 @@ export async function promoteCohortAction(
       // A student who has moved on loses access to the classes of the year
       // group they left, the same way a student who was moved by hand does.
       const sourceCourses = await tx.course.findMany({
-        where: { cohortId: sourceCohortId, kind: "SUBJECT" },
+        where: { cohortId: sourceCohortId, kind: { in: ["SUBJECT", "STREAM"] } },
         select: {
           id: true,
           name: true,
           subject: true,
+          section: true,
+          kind: true,
           combinationId: true,
           teacherId: true,
         },
@@ -306,26 +308,29 @@ export async function promoteCohortAction(
       // promoted student into the one stream they were enrolled in.
       const destinationCourseBySourceId = new Map<string, string>();
       for (const sourceCourse of sourceCourses) {
-        if (!sourceCourse.combinationId) continue;
-        const subject = sourceCourse.subject ?? sourceCourse.name;
+        const isStream = sourceCourse.kind === "STREAM";
+        const subject = isStream ? null : sourceCourse.subject;
         let destinationCourse = await tx.course.findFirst({
           where: {
             cohortId: destCohort!.id,
-            kind: "SUBJECT",
-            subject,
+            kind: sourceCourse.kind,
+            ...(isStream
+              ? { combinationId: sourceCourse.combinationId }
+              : { subject }),
           },
           select: { id: true, code: true },
         });
         if (!destinationCourse) {
-          const code = generateCourseCode("SUBJECT");
+          const code = generateCourseCode(sourceCourse.kind);
           destinationCourse = await tx.course.create({
             data: {
               cohortId: destCohort!.id,
               schoolId: sourceCohort.schoolId,
               combinationId: sourceCourse.combinationId,
-              kind: "SUBJECT",
+              kind: sourceCourse.kind,
               name: sourceCourse.name,
               subject,
+              section: sourceCourse.section,
               code,
               teacherId: sourceCourse.teacherId,
             },
@@ -363,14 +368,29 @@ export async function promoteCohortAction(
           },
           update: { active: true, role: "TEACHER" },
         });
+        if (!isStream && subject) {
+          const assignedTeachers = await tx.schoolMember.findMany({
+            where: {
+              schoolId: sourceCohort.schoolId,
+              status: "ACTIVE",
+              role: "TEACHER",
+              assignedSubjects: { has: subject },
+            },
+            select: { userId: true },
+          });
+          for (const teacher of assignedTeachers) {
+            await tx.enrollment.upsert({
+              where: { userId_courseId: { userId: teacher.userId, courseId: destinationCourse.id } },
+              create: { userId: teacher.userId, courseId: destinationCourse.id, role: "TEACHER", active: true },
+              update: { role: "TEACHER", active: true, leftAt: null },
+            });
+          }
+        }
       }
 
-      const movedIntoStream = new Set<string>();
       for (const enrollment of activeStreamEnrollments) {
-        if (movedIntoStream.has(enrollment.userId)) continue;
         const destinationCourseId = destinationCourseBySourceId.get(enrollment.courseId);
         if (!destinationCourseId) continue;
-        movedIntoStream.add(enrollment.userId);
         await tx.enrollment.upsert({
           where: {
             userId_courseId: {

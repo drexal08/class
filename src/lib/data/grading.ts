@@ -3,6 +3,7 @@ import "server-only";
 import { requireCourseAccess, requireCourseTeacher } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { visibleGradeForStudent } from "@/lib/rules";
+import { studentMatchesStreamTarget } from "@/lib/school/stream-target";
 import type { SubmissionState } from "@/generated/prisma/client";
 
 const studentSelect = {
@@ -34,6 +35,7 @@ export async function listSubmissionsForGrading(
       maxPoints: true,
       dueDate: true,
       type: true,
+      targetCombinationIds: true,
       description: true,
       rubric: {
         orderBy: { sortOrder: "asc" },
@@ -43,9 +45,9 @@ export async function listSubmissionsForGrading(
   });
   if (!assignment) return null;
 
-  const [roster, submissions] = await Promise.all([
+  const [rawRoster, rawSubmissions, course] = await Promise.all([
     prisma.enrollment.findMany({
-      where: { courseId, role: "STUDENT" },
+      where: { courseId, role: "STUDENT", active: true },
       orderBy: { user: { displayName: "asc" } },
       select: { user: studentSelect },
     }),
@@ -93,7 +95,15 @@ export async function listSubmissionsForGrading(
         },
       },
     }),
+    prisma.course.findUnique({ where: { id: courseId }, select: { cohortId: true } }),
   ]);
+
+  const roster = await Promise.all(rawRoster.map(async (entry: { user: { id: string } }) => ({
+    entry,
+    eligible: await studentMatchesStreamTarget(entry.user.id, course?.cohortId ?? null, assignment.targetCombinationIds),
+  })));
+  const eligibleIds = new Set(roster.filter((row) => row.eligible).map((row) => row.entry.user.id));
+  const submissions = rawSubmissions.filter((entry: { studentId: string }) => eligibleIds.has(entry.studentId));
 
   const byStudent = new Map<
     string,
@@ -119,7 +129,7 @@ export async function listSubmissionsForGrading(
     }
   >(submissions.map((s: { studentId: string }) => [s.studentId, s]));
 
-  const rows = roster.map(({ user }: { user: { id: string; displayName: string | null; email: string; avatarUrl: string | null } }) => {
+  const rows = roster.filter((row) => row.eligible).map(({ entry: { user } }: { entry: { user: { id: string; displayName: string | null; email: string; avatarUrl: string | null } } }) => {
     const submission = byStudent.get(user.id) ?? null;
     return {
       student: user,

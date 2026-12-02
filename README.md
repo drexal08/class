@@ -66,8 +66,10 @@ claimed by email when a student opens `/bridge`; deployments need the Bridge
 service-account credential for recovery. Bridge estimates live in PostgreSQL.
 
 **School administration** — school and cohort management, roster imports that
-keep streams in one grade cohort, student promotion, school invite codes,
-console dashboards and account self-deletion for teachers and students.
+keep streams in one grade cohort, editable core/subsidiary curricula, teacher
+subject assignment across cohorts, stream-targeted work, student promotion,
+school invite codes, console dashboards and account self-deletion for teachers
+and students.
 
 **Admin** — institution-wide directory, statistics and role management.
 

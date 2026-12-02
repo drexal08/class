@@ -1130,7 +1130,7 @@ export async function getTeacherSchoolTargets(schoolId: string) {
   if (!membership) return null;
 
   // Get all active cohorts in the school
-  const cohorts = await prisma.cohort.findMany({
+  const cohorts = (await prisma.cohort.findMany({
     where: { schoolId, archivedAt: null },
     orderBy: [{ combination: { stream: "asc" } }, { label: "asc" }],
     select: {
@@ -1148,18 +1148,51 @@ export async function getTeacherSchoolTargets(schoolId: string) {
           subject: true,
           kind: true,
           code: true,
+          teacherId: true,
           combinationId: true,
+          section: true,
+          enrollments: {
+            where: { userId: user.id, role: "TEACHER", active: true },
+            select: { id: true },
+            take: 1,
+          },
+          combination: { select: { name: true } },
         },
       },
     },
-  });
+  })) as Array<{
+    id: string;
+    label: string;
+    grade: string;
+    combination: { id: string; name: string; shortName: string; stream: string | null };
+    academicYear: number;
+    courses: Array<{
+      id: string;
+      name: string;
+      subject: string | null;
+      kind: string;
+      code: string;
+      teacherId: string;
+      combinationId: string | null;
+      section: string | null;
+      enrollments: Array<{ id: string }>;
+      combination: { name: string } | null;
+    }>;
+  }>;
 
   // Get courses the teacher teaches directly (not via cohort)
-  const teacherCourses = await prisma.course.findMany({
+  const teacherCourses = (await prisma.course.findMany({
     where: {
-      teacherId: user.id,
       archived: false,
-      OR: [{ schoolId }, { cohort: { schoolId } }],
+      AND: [
+        {
+          OR: [
+            { teacherId: user.id },
+            { enrollments: { some: { userId: user.id, role: "TEACHER", active: true } } },
+          ],
+        },
+        { OR: [{ schoolId }, { cohort: { schoolId } }] },
+      ],
     },
     select: {
       id: true,
@@ -1168,8 +1201,47 @@ export async function getTeacherSchoolTargets(schoolId: string) {
       kind: true,
       code: true,
       cohortId: true,
+      section: true,
+      combinationId: true,
+      enrollments: { where: { userId: user.id, role: "TEACHER", active: true }, select: { id: true }, take: 1 },
+      combination: { select: { name: true } },
     },
+  })) as Array<{
+    id: string;
+    name: string;
+    subject: string | null;
+    kind: string;
+    code: string;
+    cohortId: string | null;
+    section: string | null;
+    combinationId: string | null;
+    enrollments: Array<{ id: string }>;
+    combination: { name: string } | null;
+  }>;
+
+  const preparedCohorts = cohorts.map((cohort) => {
+    const streams = cohort.courses.filter((course) => course.kind === "STREAM" && course.combinationId);
+    return {
+      ...cohort,
+      courses: cohort.courses.map((course) => {
+        const names = (course.section ?? "").split(",").map((name) => name.trim().toLocaleLowerCase("en"));
+        const eligibleStreams = course.kind === "STREAM"
+          ? streams.filter((stream) => stream.id === course.id)
+          : streams.filter((stream) => stream.combination && names.includes(stream.combination.name.toLocaleLowerCase("en")));
+        return {
+          ...course,
+          teacherAssigned: course.enrollments.length > 0 || course.teacherId === user.id,
+          streamTargets: eligibleStreams.flatMap((stream) => stream.combinationId && stream.combination
+            ? [{ id: stream.combinationId, label: stream.combination.name }]
+            : []),
+        };
+      }),
+    };
   });
 
-  return { cohorts, teacherCourses, isAdmin: membership.role === "ADMIN" };
+  return {
+    cohorts: preparedCohorts,
+    teacherCourses: teacherCourses.filter((course) => course.cohortId === null),
+    isAdmin: membership.role === "ADMIN",
+  };
 }

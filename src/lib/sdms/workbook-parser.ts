@@ -247,15 +247,20 @@ export async function parseWorkbook(
   const schoolNames = new Set<string>();
   const grids = new Map<string, Grid>();
   const explicitYears = new Map<string, { startYear: number; label: string }>();
+  const explicitYearBySheet = new Map<string, { startYear: number; label: string }>();
   for (const sheet of workbook.worksheets) {
     const { grid } = buildGrid(sheet);
     grids.set(sheet.name, grid);
     const year = parseAcademicYear(readMetadata(grid).values.academicYear);
-    if (year) explicitYears.set(year.label, year);
+    if (year) {
+      explicitYears.set(year.label, year);
+      explicitYearBySheet.set(sheet.name, year);
+    }
   }
   const sharedAcademicYear = explicitYears.size === 1
     ? [...explicitYears.values()][0]
     : undefined;
+  const hasSheetWithoutYear = explicitYearBySheet.size < workbook.worksheets.length;
 
   for (const sheet of workbook.worksheets) {
     const grid = grids.get(sheet.name)!;
@@ -291,6 +296,12 @@ export async function parseWorkbook(
         kind: "METADATA",
         sheetName: sheet.name,
         message: `Academic year was not found; ${academicYear.label} will be used`,
+      });
+    } else if (!parsedYear && sharedAcademicYear && hasSheetWithoutYear) {
+      result.warnings.push({
+        kind: "METADATA",
+        sheetName: sheet.name,
+        message: `Academic year ${academicYear.label} was inherited from another sheet`,
       });
     }
     const schoolName = metadata.values.schoolName?.trim() || null;

@@ -10,6 +10,7 @@ export type AdminTab =
   | "cohorts"
   | "disputes"
   | "imports"
+  | "curriculum"
   | "codes"
   | "terms"
   | "settings"
@@ -49,6 +50,7 @@ export interface Member {
   userId: string;
   role: "ADMIN" | "TEACHER";
   status: "PENDING" | "ACTIVE" | "SUSPENDED";
+  assignedSubjects: string[];
   user: { displayName: string | null; email: string; studentCode: string | null };
 }
 

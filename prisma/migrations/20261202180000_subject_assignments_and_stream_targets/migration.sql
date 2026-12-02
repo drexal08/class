@@ -1,0 +1,7 @@
+ALTER TYPE "CourseKind" ADD VALUE 'STREAM';
+
+ALTER TABLE "SchoolMember"
+ADD COLUMN "assignedSubjects" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+
+ALTER TABLE "Assignment"
+ADD COLUMN "targetCombinationIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
