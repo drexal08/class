@@ -29,8 +29,28 @@ export default function LoginPage() {
 }
 
 export function AuthLayout({ children }: { children: React.ReactNode }) {
+  const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      {/* The Google popup goes through Firebase's auth handler before it
+          reaches accounts.google.com. Warming those connections while the
+          page is idle removes several round trips from the click. */}
+      {isFirebaseClientConfigured() ? (
+        <>
+          <link rel="preconnect" href="https://accounts.google.com" />
+          <link rel="dns-prefetch" href="https://accounts.google.com" />
+          <link rel="preconnect" href="https://apis.google.com" />
+          <link rel="dns-prefetch" href="https://apis.google.com" />
+          <link rel="prefetch" href="https://apis.google.com/js/api.js" />
+          {authDomain ? (
+            <>
+              <link rel="preconnect" href={`https://${authDomain}`} />
+              <link rel="dns-prefetch" href={`https://${authDomain}`} />
+            </>
+          ) : null}
+        </>
+      ) : null}
       <header className="border-b border-border bg-card">
         <div className="container-page flex h-16 items-center">
           <Link

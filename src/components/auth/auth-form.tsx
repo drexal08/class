@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
@@ -19,6 +19,7 @@ import {
   type RoleQuestion,
 } from "@/components/auth/role-question";
 import type { Role } from "@/lib/credentials";
+import { warmUpFirebaseAuth } from "@/lib/firebase/client";
 
 type Mode = "signin" | "signup";
 
@@ -52,6 +53,13 @@ export function AuthForm({
   // Firebase is the real path; dev sign-in exists so the app is usable locally
   // before anyone has set up a Firebase project.
   const useDevMode = !firebaseEnabled && devEnabled;
+
+  // Start the Firebase SDK while the page is idle. Doing it at click time
+  // delays `window.open` past Chrome's activation window on a slow link, which
+  // makes the browser block the Google popup.
+  useEffect(() => {
+    if (firebaseEnabled) warmUpFirebaseAuth();
+  }, [firebaseEnabled]);
 
   function handle(outcome: AuthOutcome) {
     if (outcome.status === "signed-in") {

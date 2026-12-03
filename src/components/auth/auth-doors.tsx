@@ -77,7 +77,7 @@ export function AuthDoors({
               onClick={onGoogle}
             >
               <GoogleMark className="size-4" />
-              Continue with Google
+              {pending ? "Opening Google…" : "Continue with Google"}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
               Teachers and students with a school Google account can use this.

@@ -3,10 +3,10 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import {
   GoogleAuthProvider,
-  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
-  setPersistence,
+  inMemoryPersistence,
+  initializeAuth,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -39,9 +39,41 @@ function getFirebaseApp(): FirebaseApp | null {
   });
 }
 
+let authInstance: Auth | null = null;
+
+/**
+ * In-memory persistence is deliberate.
+ *
+ * The app's session is the httpOnly cookie; nothing reads Firebase's
+ * `currentUser` after the exchange. The default web persistence restores a
+ * remembered user with an `accounts:lookup` request before the first popup,
+ * which costs several seconds on a slow link and pushes `window.open` past
+ * Chrome's transient activation window. Keeping Firebase's own user in memory
+ * removes that request from the sign-in path entirely.
+ */
 export function getFirebaseAuth(): Auth | null {
+  if (authInstance) return authInstance;
+
   const app = getFirebaseApp();
-  return app ? getAuth(app) : null;
+  if (!app) return null;
+
+  try {
+    authInstance = initializeAuth(app, {
+      persistence: inMemoryPersistence,
+    });
+  } catch {
+    // Fast refresh can re-run this module after Auth is already initialised.
+    authInstance = getAuth(app);
+  }
+
+  return authInstance;
+}
+
+/** Starts the SDK before the click; initialisation is local, no network. */
+export function warmUpFirebaseAuth(): void {
+  const auth = getFirebaseAuth();
+  if (!auth) return;
+  void auth.authStateReady().catch(() => {});
 }
 
 export async function signInWithEmail(
@@ -49,7 +81,6 @@ export async function signInWithEmail(
   password: string,
 ): Promise<UserCredential> {
   const auth = requireAuth();
-  await setPersistence(auth, browserLocalPersistence);
   return signInWithEmailAndPassword(auth, email, password);
 }
 
@@ -59,7 +90,6 @@ export async function signUpWithEmail(
   displayName: string,
 ): Promise<UserCredential> {
   const auth = requireAuth();
-  await setPersistence(auth, browserLocalPersistence);
 
   const credential = await createUserWithEmailAndPassword(auth, email, password);
   if (displayName) {
@@ -70,10 +100,12 @@ export async function signUpWithEmail(
 
 export async function signInWithGoogle(): Promise<UserCredential> {
   const auth = requireAuth();
-  await setPersistence(auth, browserLocalPersistence);
 
+  // No forced `select_account`. That parameter always loads Google's full
+  // account-chooser app, which is the heaviest page in the flow; on a slow
+  // link it can take a minute to become interactive. Without it Google reuses
+  // the active session and still shows the chooser when a choice is needed.
   const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
   return signInWithPopup(auth, provider);
 }
 
