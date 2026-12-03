@@ -3,6 +3,7 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import {
   GoogleAuthProvider,
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   getAuth,
   inMemoryPersistence,
@@ -60,6 +61,9 @@ export function getFirebaseAuth(): Auth | null {
   try {
     authInstance = initializeAuth(app, {
       persistence: inMemoryPersistence,
+      // `getAuth` supplies this by default; calling `initializeAuth` directly
+      // means supplying it ourselves or `signInWithPopup` has no resolver.
+      popupRedirectResolver: browserPopupRedirectResolver,
     });
   } catch {
     // Fast refresh can re-run this module after Auth is already initialised.
