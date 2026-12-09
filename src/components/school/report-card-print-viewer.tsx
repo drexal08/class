@@ -5,6 +5,7 @@ import { Grid2X2, List, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { ReportCard } from "@/lib/school/report-card";
+import { groupReportCardsByClass } from "@/lib/school/report-card-groups";
 import {
   layoutReportCardTable,
   reportCardFooterOffset,
@@ -20,7 +21,6 @@ const SHEET_HEIGHT = 612 * (96 / 72);
 const CONTENT_TOP = 66;
 const TABLE_TOP = 215.64;
 const TABLE_INSET = 1.08;
-const THUMBNAILS_PER_PAGE = 18;
 
 type ViewMode = "sidebar" | "grid";
 
@@ -28,27 +28,19 @@ type ViewMode = "sidebar" | "grid";
 export function ReportCardPrintViewer({ cards }: { cards: ReportCard[] }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>("sidebar");
-  const [thumbnailPage, setThumbnailPage] = useState(0);
   const [printCards, setPrintCards] = useState<ReportCard[] | null>(null);
   const previewRef = useRef<HTMLElement>(null);
   const [scale, setScale] = useState(0.5);
   const printStarted = useRef(false);
   const selectedCard = cards[selectedIndex] ?? null;
-  const thumbnailCount = Math.max(1, Math.ceil(cards.length / THUMBNAILS_PER_PAGE));
-  const visibleCards = useMemo(
-    () => cards.slice(thumbnailPage * THUMBNAILS_PER_PAGE, (thumbnailPage + 1) * THUMBNAILS_PER_PAGE),
-    [cards, thumbnailPage],
-  );
-  const visibleGroups = useMemo(() => {
-    const groups = new Map<string, Array<{ card: ReportCard; index: number }>>();
-    visibleCards.forEach((card, localIndex) => {
-      const index = thumbnailPage * THUMBNAILS_PER_PAGE + localIndex;
-      const group = groups.get(card.student.className) ?? [];
-      group.push({ card, index });
-      groups.set(card.student.className, group);
-    });
-    return [...groups.entries()];
-  }, [visibleCards, thumbnailPage]);
+
+  /**
+   * Group the whole run, not one page of it.
+   *
+   * Slicing a page of thumbnails first put every Arts and Humanities card on
+   * page one and the sidebar looked as if the other streams had no cards.
+   */
+  const groups = useMemo(() => groupReportCardsByClass(cards), [cards]);
 
   const selectedLayout = selectedCard
     ? layoutReportCardTable(selectedCard.subjects, { top: TABLE_TOP, inset: TABLE_INSET })
@@ -89,7 +81,6 @@ export function ReportCardPrintViewer({ cards }: { cards: ReportCard[] }) {
 
   const chooseCard = (index: number) => {
     setSelectedIndex(index);
-    setThumbnailPage(Math.floor(index / THUMBNAILS_PER_PAGE));
     setViewMode("sidebar");
   };
   const printOne = () => selectedCard && setPrintCards([selectedCard]);
@@ -123,7 +114,7 @@ export function ReportCardPrintViewer({ cards }: { cards: ReportCard[] }) {
               </Button>
             </div>
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-              {visibleGroups.map(([stream, streamCards]) => (
+              {groups.map(([stream, streamCards]) => (
                 <details key={stream} open className="rounded border border-border">
                   <summary className="sticky top-0 z-10 cursor-pointer bg-card px-2 py-2 text-xs font-semibold">
                     {stream} <span className="font-normal text-muted-foreground">({streamCards.length})</span>
@@ -142,13 +133,6 @@ export function ReportCardPrintViewer({ cards }: { cards: ReportCard[] }) {
                 </details>
               ))}
             </div>
-            {thumbnailCount > 1 && (
-              <div className="flex items-center justify-between border-t border-border px-3 py-2">
-                <Button variant="ghost" size="sm" disabled={thumbnailPage === 0} onClick={() => setThumbnailPage((page) => Math.max(0, page - 1))}>Previous</Button>
-                <span className="text-xs tabular-nums text-muted-foreground">{thumbnailPage + 1} / {thumbnailCount}</span>
-                <Button variant="ghost" size="sm" disabled={thumbnailPage + 1 >= thumbnailCount} onClick={() => setThumbnailPage((page) => Math.min(thumbnailCount - 1, page + 1))}>Next</Button>
-              </div>
-            )}
           </aside>
           <section ref={previewRef} className="relative min-w-0 flex-1 overflow-hidden bg-white" aria-label="Selected report card preview">
             {selectedCard ? (
@@ -163,20 +147,14 @@ export function ReportCardPrintViewer({ cards }: { cards: ReportCard[] }) {
           <div className="mb-3 flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold">Choose a report card</p>
-              {thumbnailCount > 1 && <p className="text-xs text-muted-foreground">Showing {thumbnailPage * THUMBNAILS_PER_PAGE + 1}–{Math.min(cards.length, (thumbnailPage + 1) * THUMBNAILS_PER_PAGE)} of {cards.length}</p>}
+              <p className="text-xs text-muted-foreground">
+                {groups.length} class{groups.length === 1 ? "" : "es"} · {cards.length} card{cards.length === 1 ? "" : "s"}
+              </p>
             </div>
-            <div className="flex items-center gap-2">
-              {thumbnailCount > 1 && (
-                <>
-                  <Button variant="outline" size="sm" disabled={thumbnailPage === 0} onClick={() => setThumbnailPage((page) => Math.max(0, page - 1))}>Previous</Button>
-                  <Button variant="outline" size="sm" disabled={thumbnailPage + 1 >= thumbnailCount} onClick={() => setThumbnailPage((page) => Math.min(thumbnailCount - 1, page + 1))}>Next</Button>
-                </>
-              )}
-              <Button variant="outline" size="sm" onClick={() => setViewMode("sidebar")}><List aria-hidden /> Sidebar view</Button>
-            </div>
+            <Button variant="outline" size="sm" onClick={() => setViewMode("sidebar")}><List aria-hidden /> Sidebar view</Button>
           </div>
           <div className="max-h-[calc(100dvh-13rem)] space-y-4 overflow-y-auto">
-            {visibleGroups.map(([stream, streamCards]) => (
+            {groups.map(([stream, streamCards]) => (
               <details key={stream} open className="rounded-md border border-border p-3">
                 <summary className="mb-3 cursor-pointer text-sm font-semibold">
                   {stream} <span className="font-normal text-muted-foreground">({streamCards.length} students)</span>
@@ -234,7 +212,7 @@ function ReportCardThumbnail({
         }
       }}
       aria-pressed={selected}
-      className={`block w-full rounded-md border p-2 text-left transition-colors ${selected ? "border-primary bg-primary/5 ring-1 ring-primary/25" : "border-border bg-background hover:bg-secondary/50"}`}
+      className={`block w-full rounded-md border p-2 text-left transition-colors [contain-intrinsic-size:auto_190px] [content-visibility:auto] ${selected ? "border-primary bg-primary/5 ring-1 ring-primary/25" : "border-border bg-background hover:bg-secondary/50"}`}
     >
       <div className={`report-card-picker-thumbnail ${compact ? "h-[150px]" : "h-[158px]"}`}>
         <div style={{ position: "absolute", left: 0, top: 0, width: `${SHEET_WIDTH}px`, height: `${SHEET_HEIGHT}px`, transform: "scale(0.18)", transformOrigin: "top left" }}>
