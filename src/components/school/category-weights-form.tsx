@@ -6,6 +6,14 @@ import { toast } from "sonner";
 
 import { FormError } from "@/components/shared/form-error";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   saveCategorySetAction,
@@ -49,6 +57,7 @@ export function CategoryWeightsForm({
     EMPTY_ACTION_STATE,
   );
   const [busy, startTransition] = useTransition();
+  const [pendingPreset, setPendingPreset] = useState<CategoryPreset | null>(null);
 
   const [rows, setRows] = useState<Row[]>(() =>
     categories.length > 0
@@ -110,7 +119,13 @@ export function CategoryWeightsForm({
     });
   }
 
-  /** Fills the form with the report card's assessment scheme. */
+  /**
+   * Fills the form with the report card's assessment scheme.
+   *
+   * A preset replaces every category and every weight, so it asks first when
+   * there is something to lose. The rows are only replaced when the teacher
+   * confirms; cancelling leaves the form exactly as it was.
+   */
   function applyPreset(preset: CategoryPreset) {
     const filled = presetRows(preset);
     setRows(
@@ -125,6 +140,21 @@ export function CategoryWeightsForm({
       })),
     );
     toast.success(`${preset.label} applied`);
+  }
+
+  /**
+   * Asks before a preset overwrites the categories already on the form.
+   *
+   * The warning names what will be lost, because the categories can carry
+   * credits and marks that the preset does not have.
+   */
+  function requestPreset(preset: CategoryPreset) {
+    const named = namedRows.length;
+    if (named === 0) {
+      applyPreset(preset);
+      return;
+    }
+    setPendingPreset(preset);
   }
 
   return (
@@ -207,7 +237,7 @@ export function CategoryWeightsForm({
             </Button>
           )}
 
-          <PresetPicker presets={presets} onApply={applyPreset} />
+          <PresetPicker presets={presets} onApply={requestPreset} />
         </div>
 
         <div className="text-right">
@@ -236,9 +266,46 @@ export function CategoryWeightsForm({
       </Button>
 
       <p className="text-xs text-muted-foreground">
-        A row without a name is left out when you save. Removing a category is
-        refused while it still has grade items.
+        A row without a name is left out when you save, so an unnamed row never
+        takes a share of the total. Removing a category is refused while it
+        still has grade items.
       </p>
+
+      <Dialog
+        open={pendingPreset !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingPreset(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Replace the categories?</DialogTitle>
+            <DialogDescription>
+              {pendingPreset
+                ? `“${pendingPreset.label}” replaces all ${namedRows.length} named ${namedRows.length === 1 ? "category" : "categories"} and their weights with ${pendingPreset.categories.length} of its own. Categories that carry credits or marks will lose them.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingPreset(null)}
+            >
+              Keep mine
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (pendingPreset) applyPreset(pendingPreset);
+                setPendingPreset(null);
+              }}
+            >
+              Replace them
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   );
 }

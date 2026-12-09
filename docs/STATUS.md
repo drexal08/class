@@ -25,7 +25,7 @@ Everything below was run against the tree at the commit named in
 |------|--------|
 | `npm run typecheck` | ✅ 0 errors |
 | `npm run lint` | ✅ 0 errors, 0 warnings |
-| `npm run test` | ✅ **166 tests / 44 suites, 0 failing** |
+| `npm run test` | ✅ **211 tests / 53 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
 | `npm audit` | ⚠️ 46 findings (3 critical, 20 high) — only the `next` set and the OpenNext cache bypass are reachable from a request; see `AUDIT_FINDINGS.md` |
@@ -114,6 +114,17 @@ within 0.6 pt, header rule within 0.4 pt, and row pitches within 0.3 pt.
 Tall cards reclaim up to 56 pt from the whitespace above the school heading
 before anything is scaled down. Covered by `src/lib/school/report-card.test.ts`.
 
+A print run is chosen by class (the cohort) and then by stream (the
+combination), and the card itself prints the full stream name, so the two
+math streams are never merged. The print picker groups the **whole** run by
+class and stream: the groups are `S4 · Arts and Humanities` (26),
+`S4 · Math and Science Stream One` (13) and
+`S4 · Math and Science Stream Two` (10) for the current S4 roster. Grouping
+happens over the complete run, never over a page of thumbnails — that was the
+bug that made a 49-card run look like 18 Arts and Humanities cards.
+Covered by `src/lib/school/report-streams.test.ts` and
+`src/lib/school/report-card-groups.test.ts`.
+
 ---
 
 ## What is not done
@@ -140,12 +151,37 @@ To do it without leaving state behind:
 **This is the single highest-value remaining task.** It is cheap once the
 superuser exists, and it is the only way to close most of the items below.
 
-### 2. No cross-school isolation integration tests
+### 2. Cross-school isolation — rules tested, end-to-end not
 
-The `schoolId` foreign keys are verified in the schema, but nothing proves the
-*guards* refuse a cross-school read or write. This is the foundation of every
-SDMS feature and it has no test. The list of cases is in
-`AUDIT_FINDINGS.md` → "Cross-school isolation".
+**Done (2026-12-03).** The school-scope *rules* are now pure functions in
+`src/lib/sdms/scope.ts` — no Prisma, no `server-only`, no request context —
+and the guards call them:
+
+| Function | Decides |
+|----------|---------|
+| `schoolScopeDecision` | may this membership act in this school, and as an admin? |
+| `cohortScopeDecision` | read / owner / manager of a cohort |
+| `courseSchoolScopeDecision` | the school-admin overlay on a class |
+| `platformScopeDecision` | platform superuser |
+
+25 cases in `src/lib/sdms/scope.test.ts` pin them, including the one that
+matters most: **an admin of School A gets nothing in School B**, at school,
+cohort and class level.
+
+Every membership now carries its own `schoolId`, and every decision checks it
+against the school being acted on. The scoped query already guaranteed the
+match; the explicit check makes it an invariant of the *rule* rather than an
+accident of the query, so a later change to a query cannot silently widen
+access without the tests failing.
+
+**Still missing.** Nothing exercises a real session against a real database
+with two schools in it. The unit tests prove the rules; they do not prove that
+a forged or stale cookie resolves to the right user, or that the queries
+return the rows they should. That needs the signed-in pass above, and it is
+the reason that pass is still the highest-value task.
+
+The cases to cover end-to-end are listed in `AUDIT_FINDINGS.md` →
+"Cross-school isolation".
 
 ### 3. Print fidelity unproven
 
@@ -192,15 +228,19 @@ the `PLATFORM_SCHOOL_DELETED` audit payload.
 
 ### 8. Notifications, weights, console polish
 
-- Notifications: pagination for long histories, mark-all-read, unread count.
-- Category weights: presets overwrite existing weights without confirmation,
-  and the unnamed-row rule is not visible in the UI.
 - Console: check the overview against the Data tab on a database that has an
   account with no school.
 
+**Done (2026-12-09).** The notification history is now a 25-row window with
+the row range, the unread count and Previous/Next controls
+(`src/lib/notifications/pagination.ts`); a stale `?page=` value clamps to the
+last real page. A gradebook preset now asks before it replaces the categories
+already on the form, naming what will be lost, and the unnamed-row rule is
+stated on the form itself.
+
 ### 9. No component or end-to-end tests
 
-166 unit tests cover the pure logic. There are no component tests and no
+211 unit tests cover the pure logic. There are no component tests and no
 browser tests, so every UI is unverified by machine. The cheapest missing
 test is the print sheet: render `ReportCardSheet` to static HTML and assert
 `scaleTop === 433.8 + expandedBy` and that the table bottom is above it. A
