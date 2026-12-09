@@ -1,24 +1,28 @@
 # Remaining work — handover
 
-Last updated: 2026-12-02. This is the list of what is finished, what has been
+Last updated: 2026-12-03. This is the list of what is finished, what has been
 proven, and what still needs a person or another agent. Keep it current when an
 item closes.
 
+> `docs/STATUS.md` is the summary of the same material and is easier to read
+> cold. This file keeps the working detail — the measured report-card
+> geometry, the exact walkthrough steps and the environment facts that are
+> easy to get wrong.
+
 ## Where the tree stands
 
-- `main` ends with this note, after `1594445` (console rail and platform
-  counts), `a918d9c` (report-card wrapping and row heights), `fd33682`
-  (report cards, imports, promotion, notifications, route rename), `aa10ae1`
-  (gradebook deletion ordering) and `fa3963a`.
-- `1594445` carries the console rail and platform-count fixes
-  (`overview-tab.tsx`, `console-sidebar.tsx`, `platform-console.tsx`):
-  `PlatformCounts` now drives the overview, so accounts with no school are
-  counted, and the rail stays inside the viewport.
-- The last full test run before this handoff passed 151 tests in 40 suites.
-  This handoff's updated tree passes `npm run typecheck`, `npm run lint` and
-  `npm run build`; the build reports only unset optional integration variables
-  (Firebase, Pusher, site URL) and a Node deprecation notice. End-to-end browser
-  and print checks remain with the project owner.
+- `main` is clean at the time of writing. The tree has moved on from the
+  commits this note previously listed (`1594445`, `a918d9c`, `fd33682`,
+  `aa10ae1`, `fa3963a`); the current head is whatever `git log` says.
+- The four gates pass on the current tree: `npm run typecheck`,
+  `npm run lint`, `npm run test` (**211 tests in 53 suites**) and
+  `npm run build`. The build reports only unset optional integration variables
+  (Firebase, Pusher, site URL) and a Node deprecation notice.
+- CI now runs those four on every push and pull request
+  (`.github/workflows/ci.yml`), so "does it pass?" is answered by the CI run
+  rather than by whoever remembers to run it.
+- End-to-end browser and print checks remain with the project owner. That is
+  the bulk of what is left.
 
 ## Finished and verified
 
@@ -60,8 +64,16 @@ item closes.
 - **Report preview/printing**: Bridge previews use an `UNOFFICIAL` watermark;
   report-card print routes isolate the sheet from the app shell. These code
   paths compile, but a real browser print check remains open below.
+- **Report-card print run**: chosen by class (the cohort) and then by stream
+  (the combination); the card prints the full stream name, so the two math
+  streams are never merged. The picker groups the **whole** run by class and
+  stream — A&H 26, MS1 13, MS2 10 for the current S4 roster. Grouping over a
+  page of thumbnails instead of the whole run is what made a 49-card run look
+  like 18 Arts and Humanities cards; that is fixed and pinned by
+  `src/lib/school/report-card-groups.test.ts`.
 - **Category weights**: unnamed rows excluded from the total; CLA Bridge
-  presets with lesson credits.
+  presets with lesson credits; a preset asks before it replaces the categories
+  already on the form.
 - **Console**: viewport-fixed rail, no duplicate "School admin", account-merge busy
   flag, small-screen icons with `aria-label`/`title`.
 
@@ -101,6 +113,27 @@ the sheet budgets the same four line-heights in its overall height, so ordinary
 cards keep their existing page size. Tests: `src/lib/school/report-card.test.ts`.
 
 ## Remaining
+
+### 0. Cross-school isolation tests — the biggest gap
+
+The `schoolId` foreign keys are verified in the schema, but nothing proves the
+**guards** refuse a cross-school read or write. This is the foundation of every
+SDMS feature and it has no test.
+
+The cases to cover, against `src/lib/auth/guards.ts` and
+`src/lib/sdms/access.ts`:
+
+- A School A admin cannot read or write School B's cohort, course, term,
+  gradebook or import.
+- A teacher from School A cannot join or teach School B's course.
+- A student from School A cannot enrol in School B's course.
+- An import cannot target another school's cohort.
+- A superuser can read across schools; a school admin cannot.
+- `AuditEvent` rows are scoped to the school that caused them.
+
+The functions to put under test: `requireSchoolMember`,
+`requireSchoolAdmin`, `requireCohortAccess`, `requireCohortOwner` and
+`requireCohortManager`.
 
 ### 1. Signed-in flows
 
@@ -183,9 +216,12 @@ re-import behavior with a real workbook.
 
 ### 7. Notifications, weights, console
 
-- Notifications: pagination for long histories, mark-all-read, unread count.
-- Category weights: presets overwrite existing weights without confirmation;
-  the unnamed-row rule should be visible in the UI.
+- Notifications: **done** — the history is a 25-row window with the row range,
+  the unread count and Previous/Next controls
+  (`src/lib/notifications/pagination.ts`); mark-all-read and the unread count
+  were already there.
+- Category weights: **done** — a preset asks before it replaces the categories
+  and names what will be lost, and the unnamed-row rule is stated on the form.
 - The console rail and platform counts landed in `1594445`; check the overview
   against the Data tab on a database with an account that has no school.
 
@@ -201,6 +237,16 @@ after the check.
 
 - Neon project `neon-amethyst-candle` (`floral-king-64647468`, `aws-us-east-1`,
   PostgreSQL 18). `neon connection-string --project-id floral-king-64647468`.
+  The `ep-…` hostname in the resulting string is the **branch endpoint**, not
+  the project id — they are different identifiers and the two are easy to mix
+  up in a connection string.
+- The SDMS import and student-number sign-in need three variables that were
+  missing from `.env.example` until 2026-12-03:
+  `NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN`, `SDMS_SECRET` and `SUPERUSER_EMAILS`.
+  `SDMS_SECRET` has a public fallback constant, so production must set it.
+- `npm audit fix --force` is **not** safe here: it would "fix" `firebase` and
+  `wrangler` by downgrading them below what the code and the OpenNext adapter
+  require. See `AUDIT_FINDINGS.md` for the upgrade plan that does work.
 - `AUTH_DEV_MODE=true` is hard-disabled in production.
 - Prisma scripts must construct the client with the pg adapter and keep the
   file under `scripts/`; top-level `await` fails under `tsx` (wrap in `main()`).
