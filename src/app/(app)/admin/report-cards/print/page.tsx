@@ -18,14 +18,22 @@ export const dynamic = "force-dynamic";
 export default async function PrintReportCardsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ school?: string; term?: string; cohort?: string }>;
+  searchParams: Promise<{
+    school?: string;
+    term?: string;
+    cohort?: string;
+    stream?: string;
+  }>;
 }) {
-  const { school, term, cohort } = await searchParams;
+  const { school, term, cohort, stream } = await searchParams;
   if (!school || !term) notFound();
 
   await requireSchoolAdmin(school);
 
-  const students = await listReportStudents(school, { cohortId: cohort });
+  const students = await listReportStudents(school, {
+    cohortId: cohort,
+    combinationId: stream,
+  });
   const cards = [];
   for (let offset = 0; offset < students.length; offset += 6) {
     const batch = students.slice(offset, offset + 6);

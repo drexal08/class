@@ -57,16 +57,20 @@ type StudentCourseRow = {
     kind: "SUBJECT" | "HOMEROOM" | "STREAM";
     combination: { name: string; shortName: string } | null;
     cohort: { label: string; grade: string } | null;
-  };
+  } | null;
 };
 
 type RosterRow = {
+  cohortId: string;
   user: {
     id: string;
     displayName: string | null;
     email: string;
     studentCode: string | null;
     nameAsImported: string | null;
+    enrollments: Array<{
+      course: { cohortId: string | null; combinationId: string | null };
+    }>;
   };
 };
 
@@ -114,6 +118,7 @@ async function subjectReferenceFor(
       combination: { name: string } | null;
     } }>;
     const stream = streamCourses.find((entry) =>
+      entry.course &&
       entry.course.combination &&
       (entry.course.name === entry.course.combination.name || entry.course.subject === entry.course.combination.name),
     )?.course;
@@ -415,9 +420,9 @@ export async function buildStudentReportCard(
   const schoolId = term.schoolId ?? (await schoolIdForStudent(studentId));
   const reference = await subjectReferenceFor(studentId, cohort?.cohort ?? null);
   const streamName = enrollments.find(({ course }) =>
-    course.kind === "STREAM" && course.combination &&
+    course?.kind === "STREAM" && course.combination &&
     (course.name === course.combination.name || course.subject === course.combination.name),
-  )?.course.combination?.shortName;
+  )?.course?.combination?.name;
 
   /**
    * One row per subject. Two active classes with the same name (an old stream
@@ -425,19 +430,22 @@ export async function buildStudentReportCard(
    */
   const byName = new Map<string, ReportSubject>();
   for (const enrollment of enrollments) {
-    if (enrollment.course.kind !== "SUBJECT") continue;
+    const course = enrollment.course;
+    // A re-import can leave an enrollment pointing at a course that is being
+    // replaced; a missing class must not take the whole card down.
+    if (!course || course.kind !== "SUBJECT") continue;
     // Stream roster courses hold the stream's combination name rather than a
     // mark-bearing subject and must not become a report-card subject row.
-    if (enrollment.course.combination?.name === enrollment.course.subject) continue;
+    if (course.combination?.name === course.subject) continue;
     const classLabels = [
-      enrollment.course.cohort?.label,
-      enrollment.course.cohort?.grade,
-      enrollment.course.combination?.name,
+      course.cohort?.label,
+      course.cohort?.grade,
+      course.combination?.name,
     ]
       .filter((label): label is string => Boolean(label))
       .map((label) => label.trim().toLocaleLowerCase("en"));
-    if (classLabels.includes((enrollment.course.subject ?? enrollment.course.name).trim().toLocaleLowerCase("en"))) continue;
-    const courseId = enrollment.course.id;
+    if (classLabels.includes((course.subject ?? course.name).trim().toLocaleLowerCase("en"))) continue;
+    const courseId = course.id;
     const marks = await courseMarksFor(courseId, studentId);
     if (!marks) continue;
 
@@ -571,27 +579,71 @@ async function rankInClass(
 /** The students of a school, for printing a whole class at once. */
 export async function listReportStudents(
   schoolId: string,
-  options: { cohortId?: string } = {},
-): Promise<Array<{ id: string; name: string; code: string | null }>> {
+  options: { cohortId?: string; combinationId?: string } = {},
+): Promise<
+  Array<{
+    id: string;
+    name: string;
+    code: string | null;
+    /** The stream the student belongs to in their class, when they have one. */
+    combinationId: string | null;
+  }>
+> {
   const members = (await prisma.cohortMember.findMany({
     where: {
       cohort: { schoolId, archivedAt: null },
       ...(options.cohortId ? { cohortId: options.cohortId } : {}),
     },
     select: {
+      cohortId: true,
       user: {
-        select: { id: true, displayName: true, email: true, studentCode: true, nameAsImported: true },
+        select: {
+          id: true,
+          displayName: true,
+          email: true,
+          studentCode: true,
+          nameAsImported: true,
+          enrollments: {
+            where: {
+              role: "STUDENT",
+              active: true,
+              course: { kind: "STREAM" },
+            },
+            select: {
+              course: {
+                select: { cohortId: true, combinationId: true },
+              },
+            },
+          },
+        },
       },
     },
     distinct: ["userId"],
     orderBy: { user: { displayName: "asc" } },
   })) as RosterRow[];
 
-  return members.map((member) => ({
-    id: member.user.id,
-    name: member.user.displayName ?? member.user.nameAsImported ?? member.user.email,
-    code: member.user.studentCode,
-  }));
+  return members
+    .filter(
+      (member) =>
+        !options.combinationId ||
+        member.user.enrollments.some(
+          (enrollment) =>
+            enrollment.course.cohortId === member.cohortId &&
+            enrollment.course.combinationId === options.combinationId,
+        ),
+    )
+    .map((member) => ({
+      id: member.user.id,
+      name:
+        member.user.displayName ??
+        member.user.nameAsImported ??
+        member.user.email,
+      code: member.user.studentCode,
+      combinationId:
+        member.user.enrollments.find(
+          (enrollment) => enrollment.course.cohortId === member.cohortId,
+        )?.course.combinationId ?? null,
+    }));
 }
 
 /**

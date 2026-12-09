@@ -8,13 +8,27 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import type { ReportCardSettings } from "@/lib/school/report-card";
+import {
+  reportStreamLabel,
+  reportStreamOptions,
+  studentsInStream,
+} from "@/lib/school/report-streams";
 
 import { ReportCardPublishing } from "./report-card-publishing";
 import { ReportCardTemplateForm } from "./report-card-template-form";
 import type { TermRecord } from "./types";
 
-type Student = { id: string; name: string; code: string | null };
-type Cohort = { id: string; label: string };
+type Student = {
+  id: string;
+  name: string;
+  code: string | null;
+  combinationId?: string | null;
+};
+type Cohort = {
+  id: string;
+  label: string;
+  combinations: Array<{ id: string; name: string; shortName: string }>;
+};
 
 /**
  * The report card tab of the school console.
@@ -41,15 +55,31 @@ export function ReportCardsTab({
   const [termId, setTermId] = useState(terms[0]?.id ?? "");
   const [studentId, setStudentId] = useState(students[0]?.id ?? "");
   const [cohortId, setCohortId] = useState("");
+  const [streamId, setStreamId] = useState("");
   const selectedTermId = terms.some((term) => term.id === termId)
     ? termId
     : terms[0]?.id ?? "";
-  const selectedStudentId = students.some((student) => student.id === studentId)
-    ? studentId
-    : students[0]?.id ?? "";
   const selectedCohortId = cohorts.some((cohort) => cohort.id === cohortId)
     ? cohortId
     : "";
+  const streamOptions = useMemo(
+    () => reportStreamOptions(cohorts, selectedCohortId),
+    [cohorts, selectedCohortId],
+  );
+  const selectedStreamId = streamOptions.some(
+    (stream) => stream.id === streamId,
+  )
+    ? streamId
+    : "";
+  const visibleStudents = useMemo(
+    () => studentsInStream(students, selectedStreamId),
+    [students, selectedStreamId],
+  );
+  const selectedStudentId = visibleStudents.some(
+    (student) => student.id === studentId,
+  )
+    ? studentId
+    : visibleStudents[0]?.id ?? "";
 
   useEffect(() => {
     if (!previewOpen) return;
@@ -68,8 +98,9 @@ export function ReportCardsTab({
     if (!selectedTermId) return "";
     const params = new URLSearchParams({ school: schoolId, term: selectedTermId });
     if (selectedCohortId) params.set("cohort", selectedCohortId);
+    if (selectedStreamId) params.set("stream", selectedStreamId);
     return `/admin/report-cards/print?${params.toString()}`;
-  }, [schoolId, selectedTermId, selectedCohortId]);
+  }, [schoolId, selectedTermId, selectedCohortId, selectedStreamId]);
 
   return (
     <div className="space-y-6">
@@ -99,7 +130,7 @@ export function ReportCardsTab({
           }
         />
         <div className="space-y-4 px-4 py-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Select
               id="report-term"
               label="Term"
@@ -115,7 +146,7 @@ export function ReportCardsTab({
               label="Student"
               value={selectedStudentId}
               onChange={setStudentId}
-              options={students.map((student) => ({
+              options={visibleStudents.map((student) => ({
                 value: student.id,
                 label: student.code
                   ? `${student.name} · ${student.code}`
@@ -126,12 +157,28 @@ export function ReportCardsTab({
               id="report-cohort"
               label="Class to print"
               value={selectedCohortId}
-              onChange={setCohortId}
+              onChange={(value) => {
+                setCohortId(value);
+                setStreamId("");
+              }}
               options={[
                 { value: "", label: "Every class" },
                 ...cohorts.map((cohort) => ({
                   value: cohort.id,
                   label: cohort.label,
+                })),
+              ]}
+            />
+            <Select
+              id="report-stream"
+              label="Stream to print"
+              value={selectedStreamId}
+              onChange={setStreamId}
+              options={[
+                { value: "", label: "Every stream" },
+                ...streamOptions.map((stream) => ({
+                  value: stream.id,
+                  label: reportStreamLabel(stream),
                 })),
               ]}
             />
@@ -146,9 +193,11 @@ export function ReportCardsTab({
             <p className="text-sm text-muted-foreground">
               Create a term first: a report card belongs to a term.
             </p>
-          ) : students.length === 0 ? (
+          ) : visibleStudents.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Add or import students before previewing a report card.
+              {selectedStreamId
+                ? "No students are in this stream."
+                : "Add or import students before previewing a report card."}
             </p>
           ) : null}
 

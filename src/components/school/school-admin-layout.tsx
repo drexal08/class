@@ -116,7 +116,12 @@ export interface SchoolAdminLayoutProps {
   /** The printed report card of this school. */
   reportSettings: ReportCardSettings;
   /** The students whose cards can be printed. */
-  reportStudents: Array<{ id: string; name: string; code: string | null }>;
+  reportStudents: Array<{
+    id: string;
+    name: string;
+    code: string | null;
+    combinationId?: string | null;
+  }>;
   /** The school's academic streams, for the promotion form. */
   combinations: Combination[];
   courseSubjects: string[];
@@ -226,10 +231,7 @@ export function SchoolAdminLayout({
                 settings={reportSettings}
                 terms={terms}
                 students={reportStudents}
-                cohorts={cohorts.map((cohort) => ({
-                  id: cohort.id,
-                  label: cohort.label,
-                }))}
+                cohorts={cohorts}
               />
             )}
             {activeTab === "settings" && <SettingsTab school={school} />}

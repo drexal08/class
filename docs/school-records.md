@@ -157,6 +157,14 @@ Only the comment is editable (`saveReportCommentAction`), one per
 Students see their own card at `/reports/[termId]`; teachers see a class summary
 at `/course/[id]/reports` and can write comments per student.
 
+A school console print run chooses a class first (the cohort — S4) and then a
+stream inside it (Math and Science Stream One, Math and Science Stream Two,
+Arts and Humanities). The roster is the students whose active stream class in
+that cohort carries the chosen combination. The card itself stays the
+student's own: its subject rows come from their subject enrollments and the
+curriculum configured for their stream, so two streams of the same class can
+print different subjects and different streams are never mixed on one sheet.
+
 ## Coursework bridge
 
 Grading a `Submission` also materialises one gradebook column:
