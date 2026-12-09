@@ -30,9 +30,19 @@ export type NotificationFeedItem = {
 export function NotificationsFeed({
   items,
   unread,
+  total,
+  page,
+  pageCount,
+  start,
+  end,
 }: {
   items: NotificationFeedItem[];
   unread: number;
+  total: number;
+  page: number;
+  pageCount: number;
+  start: number;
+  end: number;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -49,9 +59,11 @@ export function NotificationsFeed({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          {unread > 0
-            ? `${unread} unread of ${items.length}`
-            : `${items.length} notification${items.length === 1 ? "" : "s"}`}
+          {total === 0
+            ? "No notifications"
+            : `${start}–${end} of ${total}${
+                unread > 0 ? ` · ${unread} unread` : ""
+              }`}
         </p>
         {unread > 0 && (
           <Button
@@ -116,6 +128,35 @@ export function NotificationsFeed({
             </li>
           ))}
         </ul>
+      )}
+
+      {pageCount > 1 && (
+        <nav
+          className="flex items-center justify-between gap-3"
+          aria-label="Notification pages"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1 || pending}
+            onClick={() =>
+              router.push(page <= 2 ? "/notifications" : `/notifications?page=${page - 1}`)
+            }
+          >
+            Previous
+          </Button>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            Page {page} of {pageCount}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pageCount || pending}
+            onClick={() => router.push(`/notifications?page=${page + 1}`)}
+          >
+            Next
+          </Button>
+        </nav>
       )}
     </div>
   );

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { NotificationsFeed } from "@/components/shell/notifications-feed";
-import { listNotifications } from "@/lib/data/notifications";
+import { listNotificationPage } from "@/lib/data/notifications";
 
 export const metadata: Metadata = { title: "Notifications" };
 export const dynamic = "force-dynamic";
@@ -16,8 +16,15 @@ export const dynamic = "force-dynamic";
  * of the window rather than the narrow reading column, because a
  * notification with a paragraph in it needs room to be read.
  */
-export default async function NotificationsPage() {
-  const { items, unread } = await listNotifications(200);
+export default async function NotificationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const { page } = await searchParams;
+  const feed = await listNotificationPage(
+    Number.parseInt(page ?? "1", 10),
+  );
 
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
@@ -37,7 +44,15 @@ export default async function NotificationsPage() {
         </Link>
       </div>
 
-      <NotificationsFeed items={items} unread={unread} />
+      <NotificationsFeed
+        items={feed.items}
+        unread={feed.unread}
+        total={feed.total}
+        page={feed.page}
+        pageCount={feed.pageCount}
+        start={feed.start}
+        end={feed.end}
+      />
     </div>
   );
 }
