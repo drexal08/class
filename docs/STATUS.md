@@ -25,10 +25,10 @@ Everything below was run against the tree at the commit named in
 |------|--------|
 | `npm run typecheck` | ✅ 0 errors |
 | `npm run lint` | ✅ 0 errors, 0 warnings |
-| `npm run test` | ✅ **220 tests / 56 suites, 0 failing** |
+| `npm run test` | ✅ **231 tests / 58 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
-| `npm audit` | ⚠️ 48 findings (2 critical, 20 high) after the `next@16.5.0` upgrade — the `next`/OpenNext reachable set is cleared; the two criticals (`cross-spawn`, `websocket-driver`) are build-/unused-path only; see `AUDIT_FINDINGS.md` |
+| `npm audit` | ⚠️ 46 findings (2 critical, 18 high) after the `next@16.5.0` and `prisma@7.10.1` upgrades — the reachable `next`/OpenNext set is cleared; the two criticals (`cross-spawn`, `websocket-driver`) are build-/unused-path only; see `AUDIT_FINDINGS.md` |
 
 The four gates run automatically on every push and pull request
 (`.github/workflows/ci.yml`), and again before the Cloudflare Worker deploy
@@ -264,12 +264,15 @@ UID if Firebase refuses the delete. Accounts that are still on another cohort,
 on staff, or own classes/attendance sessions are kept; the rule is
 `accountLeavesWithCohort` in `src/lib/sdms/cohort-accounts.ts` with tests.
 Firebase is cleaned before the database transaction, so a cleanup failure
-leaves the cohort intact and the action can be retried safely. Cohort course
-deletion shares `src/lib/sdms/delete-courses.ts` with the platform console.
+leaves the cohort intact and the action can be retried safely. The batching,
+per-identifier fallback and disable-on-refusal rules live in
+`src/lib/firebase/firebase-account-cleanup.ts` and have 11 tests; 231 in total.
+Cohort course deletion shares `src/lib/sdms/delete-courses.ts` with the
+platform console.
 
 ### 9. No component or end-to-end tests
 
-220 unit tests cover the pure logic. There are no component tests and no
+231 unit tests cover the pure logic. There are no component tests and no
 browser tests, so every UI is unverified by machine. The cheapest missing
 test is the print sheet: render `ReportCardSheet` to static HTML and assert
 `scaleTop === 433.8 + expandedBy` and that the table bottom is above it. A
@@ -306,7 +309,11 @@ Two patch consequences:
   `patches/@opennextjs+aws+4.2.1.patch` (same `symlinkSync` junction change,
   regenerated against the new version). `npx patch-package` applies it cleanly.
 
-Still open: `prisma@7.10.1` for the moderate Prisma CLI findings.
+`prisma@7.10.1`, `@prisma/client@7.10.1` and `@prisma/adapter-pg@7.10.1`
+followed on the same day, closing the Prisma CLI findings. `npm audit` still
+reports transitive build-tool chains (`cross-spawn`, `firebase`'s unused
+Realtime Database client) and the exact-pinned `postcss@8.5.8`; none is on a
+request path.
 
 ---
 
