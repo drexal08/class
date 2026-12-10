@@ -295,8 +295,8 @@ should be a test.
 **Done (2026-12-10).** `next@16.5.0`, `eslint-config-next@16.5.0` and
 `@opennextjs/cloudflare@1.20.19` (which brings `@opennextjs/aws@4.2.1`) are
 installed. The critical and high `next`/OpenNext findings in
-`AUDIT_FINDINGS.md` are cleared by this set. The Google-font and Prisma
-findings are unchanged.
+`AUDIT_FINDINGS.md` are cleared by this set. The Google-font findings are
+unchanged.
 
 Two patch consequences:
 

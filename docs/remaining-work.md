@@ -274,9 +274,8 @@ after the check.
   added. The Worker still needs its own secrets.
 - `npm audit fix --force` is **not** safe here: it would "fix" `firebase` and
   `wrangler` by downgrading them below what the code and the OpenNext adapter
-  require. `next@16.5.0` + `@opennextjs/cloudflare@1.20.19` landed on
-  2026-12-10; `prisma@7.10.1` is the remaining planned upgrade. See
-  `AUDIT_FINDINGS.md`.
+  require. `next@16.5.0` + `@opennextjs/cloudflare@1.20.19` and
+  `prisma@7.10.1` landed on 2026-12-10. See `AUDIT_FINDINGS.md`.
 - `AUTH_DEV_MODE=true` is hard-disabled in production.
 - Prisma scripts must construct the client with the pg adapter and keep the
   file under `scripts/`; top-level `await` fails under `tsx` (wrap in `main()`).
