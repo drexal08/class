@@ -57,7 +57,9 @@ export function CohortDeleteButton({
       <input type="hidden" name="cohortId" value={cohortId} />
       <p className="text-sm text-muted-foreground">
         Delete <span className="font-medium text-foreground">{cohortLabel}</span>,
-        its members and its classes. This cannot be undone.
+        its members and its classes. Student accounts that belong only to this
+        class are deleted from Firebase too; a member still active elsewhere
+        keeps their account. This cannot be undone.
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[14rem] flex-1">

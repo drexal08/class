@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel, PanelEmpty, PanelHeader } from "@/components/ui/panel";
 import { promoteCohortAction } from "@/lib/actions/promotion-action";
+import { reportStreamLabel } from "@/lib/school/report-streams";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
 
 import type { Cohort } from "./types";
@@ -92,7 +93,7 @@ export function PromotionTab({
                   <div>
                     <p className="text-sm font-medium">{cohort.label}</p>
                     <p className="text-xs text-muted-foreground">
-                      {cohort.grade} &bull; {cohort.combinations.map((stream) => stream.shortName || stream.name).join(", ")} &bull;{" "}
+                      {cohort.grade} &bull; {cohort.combinations.map((stream) => reportStreamLabel(stream)).join(", ")} &bull;{" "}
                       {cohort.academicYear}/{cohort.academicYear + 1} &bull;{" "}
                       {cohort._count.members} students
                     </p>
@@ -238,7 +239,7 @@ function PromotionForm({
 
       <div className="space-y-2">
         <p className="text-xs text-muted-foreground">
-          Students keep their current stream: {cohort.combinations.map((stream) => stream.shortName || stream.name).join(", ")}.
+          Students keep their current stream: {cohort.combinations.map((stream) => reportStreamLabel(stream)).join(", ")}.
         </p>
       </div>
 

@@ -7,7 +7,9 @@ import {
   assignStudentsToStreams,
   groupSheetsByCohort,
   importReadiness,
+  mergeSheetsByStream,
   selectSheetsForCohort,
+  splitAbsentStudents,
 } from "./import-target";
 
 function sheet(
@@ -144,6 +146,73 @@ describe("grouping the sheets of a workbook", () => {
       ]).error ?? "",
       /not in this workbook/,
     );
+  });
+});
+
+describe("one roster per stream", () => {
+  it("combines two tabs that name the same stream", () => {
+    const first = {
+      ...sheet("S4", "MS1"),
+      students: [
+        { rowNumber: 2, code: "A1", nameAsImported: "Ada", displayName: "Ada", gender: null },
+      ],
+    };
+    const second = {
+      ...sheet("S4", "ms1"),
+      students: [
+        { rowNumber: 2, code: "B2", nameAsImported: "Ben", displayName: "Ben", gender: null },
+      ],
+    };
+
+    const merged = mergeSheetsByStream([first, second]);
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0]?.combination, "MS1");
+    assert.deepEqual(merged[0]?.students.map((student) => student.code), ["A1", "B2"]);
+    // The source sheets are not mutated.
+    assert.equal(first.students.length, 1);
+    assert.equal(second.students.length, 1);
+  });
+
+  it("keeps the same stream in different years and grades apart", () => {
+    const merged = mergeSheetsByStream([
+      sheet("S4", "MS1", 2025),
+      sheet("S4", "MS1", 2026),
+      sheet("S5", "MS1", 2026),
+    ]);
+    assert.equal(merged.length, 3);
+  });
+
+  it("keeps different streams of one class apart", () => {
+    const merged = mergeSheetsByStream([
+      sheet("S4", "MS1"),
+      sheet("S4", "MS2"),
+    ]);
+    assert.deepEqual(merged.map((entry) => entry.combination), ["MS1", "MS2"]);
+  });
+});
+
+describe("students missing from a stream sheet", () => {
+  const rows = [{ code: "A1" }, { code: "B2" }, { code: null }];
+
+  it("treats a student on another sheet of the class as moved, not gone", () => {
+    const result = splitAbsentStudents(
+      rows,
+      (row) => row.code,
+      new Set(["A1"]),
+      new Set(["A1", "B2"]),
+    );
+    assert.deepEqual(result.missing.map((row) => row.code), ["B2", null]);
+    assert.deepEqual(result.leftTheClass.map((row) => row.code), [null]);
+  });
+
+  it("treats a student on no sheet of the class as having left", () => {
+    const result = splitAbsentStudents(
+      rows,
+      (row) => row.code,
+      new Set(["A1"]),
+      new Set(["A1"]),
+    );
+    assert.deepEqual(result.leftTheClass.map((row) => row.code), ["B2", null]);
   });
 });
 

@@ -15,7 +15,7 @@ item closes.
   commits this note previously listed (`1594445`, `a918d9c`, `fd33682`,
   `aa10ae1`, `fa3963a`); the current head is whatever `git log` says.
 - The four gates pass on the current tree: `npm run typecheck`,
-  `npm run lint`, `npm run test` (**211 tests in 53 suites**) and
+  `npm run lint`, `npm run test` (**220 tests in 56 suites**) and
   `npm run build`. The build reports only unset optional integration variables
   (Firebase, Pusher, site URL) and a Node deprecation notice.
 - CI now runs those four on every push and pull request
@@ -32,15 +32,26 @@ item closes.
 - **School deletion**: `deleteSchoolContents` in
   `src/lib/actions/platform-data-actions.ts` runs one transaction —
   release `Cohort.homeroomCourseId`, delete grade items and categories, delete
-  courses, cohorts, terms, then the school. `deleteCourses` handles the
-  `GradeItem.category` RESTRICT explicitly. Verified by a rolled-back dry run
-  against `school_legacy` (1 term) and a synthetic school with a course, term,
-  category and item (deletion succeeded).
+  courses, cohorts, terms, then the school. `deleteCourses`
+  (`src/lib/sdms/delete-courses.ts`) handles the `GradeItem.category` RESTRICT
+  explicitly and is shared with cohort deletion. Verified by a rolled-back dry
+  run against `school_legacy` (1 term) and a synthetic school with a course,
+  term, category and item (deletion succeeded).
+- **Cohort deletion**: deleting a cohort removes the classes and the student
+  accounts that have nothing left outside it. Firebase accounts are resolved by
+  `User.id`, `AuthIdentity` and email, deleted in batches, and disabled if
+  Firebase refuses the delete. A member still on another cohort, on staff, or
+  owning classes/sessions keeps the account and only loses this membership.
+  Firebase is closed before the database transaction so a failure leaves the
+  cohort intact and a retry is safe. Rules and tests:
+  `src/lib/sdms/cohort-accounts.ts`,
+  `src/lib/firebase/delete-accounts.ts`.
 - **Promotion**: per-student selection, only selected students become `MOVED`,
   destination homeroom enrollments for selected students, source enrollments
   deactivated, audit counts. `uniquePromotionMemberIds()` + test.
 - **Cohort import**: one cohort per workbook, one stream class per combination,
-  `import-target.ts` grouping + tests.
+  and tabs that name the same stream of the same class/year are merged into one
+  roster. `import-target.ts` grouping, merge, absentee split + tests.
 - **Notifications**: full-width `/notifications`, "View all" opens in the same tab.
 - **Bridge/account updates**: legacy Bridge data can be claimed/reconciled by the
   same LMS account, lookup falls back to the legacy Firestore email record, and
@@ -53,7 +64,8 @@ item closes.
   are distinct from subject courses. School admins can configure the
   core/subsidiary curriculum by stream; saving it synchronizes current stream
   rosters into subject classes. A year shared across sheets is accepted without
-  a warning; missing-year fallback still warns.
+  a warning; missing-year fallback still warns. Duplicate tabs of one stream are
+  merged before the diff, so neither tab's students look absent on re-import.
 - **Teacher assignments**: school admins can assign multiple subjects to a
   teacher while approving them or later; enrollment gives access across
   cohorts, and future imports add those teachers automatically. Shared work can
@@ -203,10 +215,24 @@ shared academic year is no longer reported as a warning. Still needs a
 signed-in pass to confirm the teacher assignment UI, subject enrollment, and
 re-import behavior with a real workbook.
 
-- Two sheets with the same combination but different academic years.
-- Two sheets that would produce the same class name (collision).
-- Re-importing the same workbook (idempotency vs duplicates).
-- What the roster-completeness checkbox actually blocks.
+**Edge cases handled (2026-12-10).** A preview combines tabs that name the same
+stream of the same grade and year, and preview and commit share one absentee
+split. The remaining list is kept as the signed-in checklist:
+
+- Two sheets with the same combination but different academic years: separate
+  cohorts, one school-global `Combination` row. `groupSheetsByCohort` tests.
+- Two sheets that would produce the same class name: not reachable from the
+  importer — the cohort label is the normalized grade, and the unique key is
+  `[schoolId, label, academicYear]`. A sheet with an unreadable grade is
+  rejected during parsing.
+- Re-importing the same workbook: idempotent upserts, one snapshot per file
+  hash, preview claim blocks a double commit, passwords and claimed profiles
+  are preserved.
+- Roster-completeness checkbox: per stream; checked means active students of
+  that stream who are on no sheet of the class become `LEFT`, while students on
+  another stream sheet only move. Unchecked keeps the membership and only
+  removes the stream enrollment. `splitAbsentStudents` is shared by preview and
+  commit.
 
 ### 6. Promotion
 

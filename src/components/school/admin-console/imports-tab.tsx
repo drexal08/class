@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { reportStreamLabel } from "@/lib/school/report-streams";
 import type { ImportReadiness } from "@/lib/sdms/import-target";
 
 import type { Cohort } from "./types";
@@ -60,7 +61,7 @@ export function ImportsTab({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {cohort.grade} &bull;{" "}
                     <span title={cohort.combinations.map((combination) => combination.name).join(", ")}>
-                      {cohort.combinations.map((combination) => combination.shortName || combination.name).join(", ")}
+                      {cohort.combinations.map((combination) => reportStreamLabel(combination)).join(", ")}
                     </span>{" "}&bull;{" "}
                     {cohort.academicYear}/{cohort.academicYear + 1} &bull;{" "}
                     {cohort._count.members} students

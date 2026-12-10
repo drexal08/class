@@ -16,6 +16,7 @@ import {
   normalizeGrade,
 } from "@/lib/sdms/import-normalization";
 import { importSheetStudents, inChunks } from "@/lib/sdms/import-students";
+import { splitAbsentStudents } from "@/lib/sdms/import-target";
 import { stageNameMatchedGoogleAccounts } from "@/lib/sdms/auto-merge";
 import { isCohortOrStreamLabel, subjectStreamSection } from "@/lib/sdms/subject-groups";
 import { readSchoolReportCardSettings, type CurriculumSubject } from "@/lib/school/report-card";
@@ -319,17 +320,17 @@ export async function importCohort(
       user: { studentCode: string | null };
     }>;
     const sheetCodes = new Set(sheet.students.map((student) => student.code));
-    const missing = previous.filter(
-      (row) =>
-        !row.user.studentCode || !sheetCodes.has(row.user.studentCode),
+    const absence = splitAbsentStudents(
+      previous,
+      (row) => row.user.studentCode,
+      sheetCodes,
+      classCodes,
     );
+    const { missing, leftTheClass } = absence;
 
     if (missing.length > 0) {
       // A student who is on another sheet of the same class has changed
       // stream; only a student who is on none of them has left the class.
-      const leftTheClass = missing.filter(
-        (row) => !row.user.studentCode || !classCodes.has(row.user.studentCode),
-      );
       const rosterIsComplete = confirmedComplete.has(sheet.sheetName);
       if (rosterIsComplete && leftTheClass.length > 0) {
         await prisma.cohortMember.updateMany({

@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCohortManager, requireSchoolAdmin } from "@/lib/sdms/access";
 import { computeSheetDiff } from "@/lib/sdms/import-diff";
 import { currentImportReadiness } from "@/lib/sdms/import-readiness";
-import { selectSheetsForCohort, groupSheetsByCohort } from "@/lib/sdms/import-target";
+import { selectSheetsForCohort, groupSheetsByCohort, mergeSheetsByStream } from "@/lib/sdms/import-target";
 import { studentAuthEmail } from "@/lib/sdms/import-normalization";
 import { localStudentEmail } from "@/lib/sdms/local-identity";
 import { sdmsSecret } from "@/lib/sdms/secret";
@@ -126,6 +126,12 @@ async function readWorkbook(
   }
 
   const selectedNames = new Set(sheets.map((sheet) => sheet.sheetName));
+
+  // Two tabs of the same stream are one roster. Merging them before the diff
+  // and the commit keeps the second tab's students from looking like
+  // absentees when the first tab is imported.
+  sheets = mergeSheetsByStream(sheets);
+
   return {
     ok: true,
     sheets,

@@ -25,7 +25,7 @@ Everything below was run against the tree at the commit named in
 |------|--------|
 | `npm run typecheck` | ✅ 0 errors |
 | `npm run lint` | ✅ 0 errors, 0 warnings |
-| `npm run test` | ✅ **211 tests / 53 suites, 0 failing** |
+| `npm run test` | ✅ **220 tests / 56 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
 | `npm audit` | ⚠️ 46 findings (3 critical, 20 high) — only the `next` set and the OpenNext cache bypass are reachable from a request; see `AUDIT_FINDINGS.md` |
@@ -206,10 +206,28 @@ database from scratch. `scripts/migration-rehearsal.ts` is written and needs:
 
 ### 5. Import edge cases
 
-- Two sheets with the same combination but different academic years.
-- Two sheets that would produce the same class name (collision).
-- Re-importing the same workbook (idempotency vs duplicates).
-- What the roster-completeness checkbox actually blocks.
+**Handled (2026-12-10).** The preview now combines tabs that name the same
+stream of the same grade and year, so two tabs of one stream are one roster
+instead of two sheets that each treat the other tab's students as absent.
+`mergeSheetsByStream` and `splitAbsentStudents` live in
+`src/lib/sdms/import-target.ts` with tests. The rules:
+
+- **Same stream, different years**: separate cohorts; the school-global
+  `Combination` row is reused. Covered by `groupSheetsByCohort` tests.
+- **Class-name collision**: impossible through the importer — the cohort label
+  is the normalized grade (`S4`), and `[schoolId, label, academicYear]` makes
+  the same grade and year one cohort. A mislabelled sheet is rejected earlier
+  when its grade cannot be normalized.
+- **Re-import**: every write is an upsert and the `ImportPreview` claim stops a
+  double commit. Re-importing the same file updates the existing
+  `CohortImport` snapshot; an updated file adds a new history row. Passwords
+  and claimed profiles are not reset.
+- **Roster-completeness checkbox**: it is per stream. When checked, students
+  who were active in that stream but are on no sheet of the class become
+  `LEFT`; students on another stream sheet only move. Unchecked, missing
+  students keep their membership and are only removed from the stream class.
+  Preview and commit share the same split helper, so the promised count matches
+  the commit.
 
 ### 6. Promotion edge cases
 
@@ -238,9 +256,20 @@ last real page. A gradebook preset now asks before it replaces the categories
 already on the form, naming what will be lost, and the unnamed-row rule is
 stated on the form itself.
 
+**Done (2026-12-10).** Deleting a cohort now closes its students' Firebase
+sign-in accounts instead of leaving them behind. `closeFirebaseAccounts`
+(`src/lib/firebase/delete-accounts.ts`) resolves the LMS users through
+`User.id`, `AuthIdentity` and email, deletes them in batches, and disables a
+UID if Firebase refuses the delete. Accounts that are still on another cohort,
+on staff, or own classes/attendance sessions are kept; the rule is
+`accountLeavesWithCohort` in `src/lib/sdms/cohort-accounts.ts` with tests.
+Firebase is cleaned before the database transaction, so a cleanup failure
+leaves the cohort intact and the action can be retried safely. Cohort course
+deletion shares `src/lib/sdms/delete-courses.ts` with the platform console.
+
 ### 9. No component or end-to-end tests
 
-211 unit tests cover the pure logic. There are no component tests and no
+220 unit tests cover the pure logic. There are no component tests and no
 browser tests, so every UI is unverified by machine. The cheapest missing
 test is the print sheet: render `ReportCardSheet` to static HTML and assert
 `scaleTop === 433.8 + expandedBy` and that the table bottom is above it. A

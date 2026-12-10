@@ -13,6 +13,7 @@ import { importCohort } from "@/lib/sdms/import-sheet";
 import {
   assignStudentsToStreams,
   groupSheetsByCohort,
+  mergeSheetsByStream,
   type StudentStreamAssignment,
 } from "@/lib/sdms/import-target";
 import { sdmsSecret } from "@/lib/sdms/secret";
@@ -129,7 +130,7 @@ async function prepareCommit(
     };
   }
   const streamAssignments = assignStudentsToStreams(
-    payload.sheets,
+    mergeSheetsByStream(payload.sheets),
     (assignments ?? []) as StudentStreamAssignment[],
   );
   if (streamAssignments.error || !streamAssignments.sheets) {

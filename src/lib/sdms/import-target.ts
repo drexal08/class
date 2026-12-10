@@ -1,5 +1,5 @@
 import type { ParsedCohortSheet } from "./workbook-parser";
-import { normalizeGrade } from "./import-normalization";
+import { normalizeAlias, normalizeGrade } from "./import-normalization";
 
 export type CohortSheetSelection =
   | { sheets: ParsedCohortSheet[]; error?: never }
@@ -67,6 +67,63 @@ export function groupSheetsByCohort(
     else groups.set(key, [sheet]);
   }
   return [...groups.values()];
+}
+
+/**
+ * One sheet per stream of a class.
+ *
+ * A stream can be written across more than one tab — a large roster split for
+ * printing, or the same stream typed with different spacing or capitalisation.
+ * Those tabs describe one roster class, so their students are combined. Left
+ * as separate sheets, each tab would treat the students of the other tab as
+ * absentees on a re-import and deactivate their enrollment.
+ */
+export function mergeSheetsByStream(
+  sheets: ParsedCohortSheet[],
+): ParsedCohortSheet[] {
+  const byStream = new Map<string, ParsedCohortSheet>();
+  for (const sheet of sheets) {
+    const grade = normalizeGrade(sheet.grade) ?? normalizeGrade(sheet.label) ?? sheet.label;
+    const key = [
+      grade.trim().toLocaleLowerCase("en"),
+      sheet.academicYear.startYear,
+      sheet.normalizedCombination || normalizeAlias(sheet.combination),
+    ].join("\u0000");
+    const existing = byStream.get(key);
+    if (!existing) {
+      byStream.set(key, { ...sheet, students: [...sheet.students] });
+      continue;
+    }
+    existing.students.push(...sheet.students);
+  }
+  return [...byStream.values()];
+}
+
+/**
+ * Splits the members of a stream who are missing from their sheet into the
+ * ones who changed stream and the ones who left the class.
+ *
+ * A student on another stream sheet of the same class has moved; only a
+ * student on none of the class's sheets has left. The preview and the import
+ * both use this, so the number the admin confirms is the number that moves.
+ */
+export function splitAbsentStudents<T>(
+  rows: T[],
+  codeOf: (row: T) => string | null | undefined,
+  sheetCodes: ReadonlySet<string>,
+  classCodes: ReadonlySet<string>,
+): { missing: T[]; leftTheClass: T[] } {
+  const missing = rows.filter((row) => {
+    const code = codeOf(row);
+    return !code || !sheetCodes.has(code);
+  });
+  return {
+    missing,
+    leftTheClass: missing.filter((row) => {
+      const code = codeOf(row);
+      return !code || !classCodes.has(code);
+    }),
+  };
 }
 
 export type StudentStreamAssignment = { code: string; combination: string };

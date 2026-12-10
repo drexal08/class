@@ -7,6 +7,7 @@ import { runAction } from "@/lib/auth/guards";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { prisma } from "@/lib/prisma";
 import { DELETION_PHRASES } from "@/lib/sdms/deletion-phrases";
+import { deleteCourses } from "@/lib/sdms/delete-courses";
 import { requireSuperuser } from "@/lib/sdms/access";
 import type { ActionState } from "@/lib/types";
 
@@ -21,23 +22,6 @@ import type { ActionState } from "@/lib/types";
  */
 
 type AccountRow = { id: string; email: string };
-
-/**
- * GradeItem.category uses RESTRICT, so explicitly remove the grade items
- * before deleting their categories through a course cascade.
- */
-async function deleteCourses(
-  tx: Prisma.TransactionClient,
-  where: Prisma.CourseWhereInput,
-) {
-  const courses = await tx.course.findMany({ where, select: { id: true } });
-  const courseIds = courses.map((course) => course.id);
-  if (courseIds.length > 0) {
-    await tx.gradeItem.deleteMany({ where: { courseId: { in: courseIds } } });
-    await tx.gradeCategory.deleteMany({ where: { courseId: { in: courseIds } } });
-  }
-  return tx.course.deleteMany({ where });
-}
 
 async function confirm(
   formData: FormData,

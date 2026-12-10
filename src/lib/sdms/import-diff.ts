@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { splitAbsentStudents } from "@/lib/sdms/import-target";
 import type { ParsedCohortSheet } from "@/lib/sdms/workbook-parser";
 
 /**
@@ -179,14 +180,14 @@ export async function computeSheetDiff(
         where: { courseId: streamClass.id, role: "STUDENT", active: true },
         select: { user: { select: { studentCode: true } } },
       })) as Array<{ user: { studentCode: string | null } }>;
-      const missing = inStream.filter(
-        (row) => !row.user.studentCode || !codeSet.has(row.user.studentCode),
+      const absent = splitAbsentStudents(
+        inStream,
+        (row) => row.user.studentCode,
+        codeSet,
+        classCodes,
       );
-      absentees = missing.length;
-      leftTheClass = missing.filter(
-        (row) =>
-          !row.user.studentCode || !classCodes.has(row.user.studentCode),
-      ).length;
+      absentees = absent.missing.length;
+      leftTheClass = absent.leftTheClass.length;
     }
   }
 
