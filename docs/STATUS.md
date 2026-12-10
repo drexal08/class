@@ -28,7 +28,7 @@ Everything below was run against the tree at the commit named in
 | `npm run test` | ✅ **220 tests / 56 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
-| `npm audit` | ⚠️ 46 findings (3 critical, 20 high) — only the `next` set and the OpenNext cache bypass are reachable from a request; see `AUDIT_FINDINGS.md` |
+| `npm audit` | ⚠️ 48 findings (2 critical, 20 high) after the `next@16.5.0` upgrade — the `next`/OpenNext reachable set is cleared; the two criticals (`cross-spawn`, `websocket-driver`) are build-/unused-path only; see `AUDIT_FINDINGS.md` |
 
 The four gates run automatically on every push and pull request
 (`.github/workflows/ci.yml`), and again before the Cloudflare Worker deploy
@@ -278,18 +278,35 @@ should be a test.
 
 ### 10. Deployment configuration
 
-- `NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN` and `SUPERUSER_EMAILS` are not yet set in
-  the Vercel or Worker environments.
-- `CLABRIDGE_SERVICE_ACCOUNT_KEY` is not set in the deployment, so legacy
+- Vercel has `SUPERUSER_EMAILS`, `NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN`,
+  `FIREBASE_SERVICE_ACCOUNT_KEY` and (since 2026-12-10) `SDMS_SECRET` set for
+  Production. `SDMS_SECRET` had a public fallback constant; a new deployment
+  is required before the new value is used.
+- `CLABRIDGE_SERVICE_ACCOUNT_KEY` is still empty in the deployment, so legacy
   Bridge recovery only works locally.
-- `SDMS_SECRET` falls back to a public constant when unset. Production must
-  set it.
+- The Worker reads its own secrets through `wrangler secret put`; the Vercel
+  values above do not reach it (see `docs/deployment.md`).
 
 ### 11. Dependency upgrades
 
-`next@16.5.0` + `@opennextjs/cloudflare@1.20.19` together, then
-`prisma@7.10.1`. The full plan, with reachability analysis, is in
-`AUDIT_FINDINGS.md`.
+**Done (2026-12-10).** `next@16.5.0`, `eslint-config-next@16.5.0` and
+`@opennextjs/cloudflare@1.20.19` (which brings `@opennextjs/aws@4.2.1`) are
+installed. The critical and high `next`/OpenNext findings in
+`AUDIT_FINDINGS.md` are cleared by this set. The Google-font and Prisma
+findings are unchanged.
+
+Two patch consequences:
+
+- `patches/@opennextjs+cloudflare+1.20.1.patch` was **deleted**. 1.20.19
+  normalizes traced paths with `normalizePath` before generating the Turbopack
+  chunk table, so the Windows backslash bug it patched is fixed upstream. The
+  same file still emits the wasm loader, which is what the patch also covered;
+  `npx opennextjs-cloudflare build` on Windows is the check.
+- `patches/@opennextjs+aws+4.0.2.patch` became
+  `patches/@opennextjs+aws+4.2.1.patch` (same `symlinkSync` junction change,
+  regenerated against the new version). `npx patch-package` applies it cleanly.
+
+Still open: `prisma@7.10.1` for the moderate Prisma CLI findings.
 
 ---
 

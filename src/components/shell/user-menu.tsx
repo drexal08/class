@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+
 import { LogOut, Settings, School } from "lucide-react";
 
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -26,13 +28,15 @@ export function UserMenu({
   joinSchoolHref?: string | null;
 }) {
   const isSuperuser = user.platformRole === "SUPERUSER";
+  const router = useRouter();
 
   async function signOut() {
     // Clear the Firebase client session first, then the server cookie, so the
     // SDK cannot silently re-authenticate on the next page load.
     await signOutClient().catch(() => undefined);
     await fetch("/api/auth/session", { method: "DELETE" });
-    window.location.assign("/login");
+    router.replace("/login");
+    router.refresh();
   }
 
   return (

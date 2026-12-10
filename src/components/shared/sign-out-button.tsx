@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { LogOut } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -18,10 +20,13 @@ export function SignOutButton({
   label?: string;
   variant?: "outline" | "ghost" | "default";
 }) {
+  const router = useRouter();
+
   async function signOut() {
     await signOutClient().catch(() => undefined);
     await fetch("/api/auth/session", { method: "DELETE" });
-    window.location.assign("/login");
+    router.replace("/login");
+    router.refresh();
   }
 
   return (

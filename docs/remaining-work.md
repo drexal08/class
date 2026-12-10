@@ -269,10 +269,14 @@ after the check.
 - The SDMS import and student-number sign-in need three variables that were
   missing from `.env.example` until 2026-12-03:
   `NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN`, `SDMS_SECRET` and `SUPERUSER_EMAILS`.
-  `SDMS_SECRET` has a public fallback constant, so production must set it.
+  All three are now set in Vercel Production and Preview (2026-12-10); the
+  `SDMS_SECRET` value only takes effect on a deployment created after it was
+  added. The Worker still needs its own secrets.
 - `npm audit fix --force` is **not** safe here: it would "fix" `firebase` and
   `wrangler` by downgrading them below what the code and the OpenNext adapter
-  require. See `AUDIT_FINDINGS.md` for the upgrade plan that does work.
+  require. `next@16.5.0` + `@opennextjs/cloudflare@1.20.19` landed on
+  2026-12-10; `prisma@7.10.1` is the remaining planned upgrade. See
+  `AUDIT_FINDINGS.md`.
 - `AUTH_DEV_MODE=true` is hard-disabled in production.
 - Prisma scripts must construct the client with the pg adapter and keep the
   file under `scripts/`; top-level `await` fails under `tsx` (wrap in `main()`).

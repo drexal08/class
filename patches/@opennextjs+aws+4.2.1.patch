@@ -1,8 +1,8 @@
 diff --git a/node_modules/@opennextjs/aws/dist/build/copyTracedFiles.js b/node_modules/@opennextjs/aws/dist/build/copyTracedFiles.js
-index 9701b04..a521a5a 100644
+index 9090f0f..4975f83 100644
 --- a/node_modules/@opennextjs/aws/dist/build/copyTracedFiles.js
 +++ b/node_modules/@opennextjs/aws/dist/build/copyTracedFiles.js
-@@ -225,7 +225,11 @@ File ${serverPath} does not exist
+@@ -234,7 +234,11 @@ File ${serverPath} does not exist
          }
          if (symlink) {
              try {

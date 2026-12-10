@@ -116,7 +116,7 @@ export function ReportCardsTab({
       <Panel>
         <PanelHeader
           title="Preview and bulk printing"
-          description="The preview is the sheet as it is printed. At the end of a term, print the whole class in one go."
+          description="The preview is the sheet as it is printed. At the end of a term, print a stream, a class or every class in one run."
           actions={
             <Button
               size="sm"
@@ -125,7 +125,11 @@ export function ReportCardsTab({
               onClick={() => window.open(printUrl, "_blank")}
             >
               <Printer strokeWidth={1.75} />
-              Print the class
+              {selectedStreamId
+                ? "Print the stream"
+                : selectedCohortId
+                  ? "Print the class"
+                  : "Print every class"}
             </Button>
           }
         />

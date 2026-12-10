@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelEmpty, PanelHeader, PanelRowLine } from "@/components/ui/panel";
 import { CohortDeleteButton } from "@/components/school/cohort-delete";
@@ -18,7 +20,7 @@ export function CohortsTab({ cohorts }: { cohorts: Cohort[] }) {
     <Panel>
       <PanelHeader
         title={`Cohorts (${cohorts.length})`}
-        description="Open a cohort to see its roster and classes, or delete that cohort and its school roster memberships. User accounts remain available for other classes."
+        description="Open a cohort to see its roster and classes. Deleting a cohort also closes the sign-in accounts that belong only to it; an account still in another class or on staff is kept."
       />
       <PanelBody>
         {cohorts.map((cohort: Cohort) => (
@@ -36,12 +38,8 @@ export function CohortsTab({ cohorts }: { cohorts: Cohort[] }) {
               <code className="border border-border bg-secondary px-1.5 py-0.5 font-mono text-xs">
                 {cohort.joinCodes[0]?.code ?? "—"}
               </code>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => window.location.href = `/admin/cohort/${cohort.id}`}
-              >
-                Open
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/admin/cohort/${cohort.id}`}>Open</Link>
               </Button>
               <CohortDeleteButton cohortId={cohort.id} cohortLabel={cohort.label} />
             </div>
