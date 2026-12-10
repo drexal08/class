@@ -75,11 +75,19 @@ and students.
 
 ## Project status
 
-The current `main` branch builds with the repository's typecheck, lint and
-production build commands. See [the handover notes](./docs/remaining-work.md)
-for known verification gaps: signed-in workflows, real workbook imports,
-legacy-service credentials and final browser print fidelity. Build success does
-not replace those live checks.
+The current `main` branch passes the repository's typecheck, lint, test and
+production build commands, and CI runs all four on every push and pull
+request.
+
+**[`docs/STATUS.md`](./docs/STATUS.md) is the single place that says what is
+true right now** — the verified gates, what is done, and what still needs a
+signed-in browser or live service credentials. See also
+[the handover notes](./docs/remaining-work.md) for the working detail.
+
+Build success does not replace those live checks. The known gaps are:
+signed-in workflows, cross-school isolation tests, the migration rehearsal,
+real workbook imports, legacy-service credentials and final browser print
+fidelity.
 
 **SEO** — metadata with Open Graph and Twitter cards, a generated OG image,
 `sitemap.xml`, `robots.txt`, a web manifest and `SoftwareApplication` JSON-LD.
@@ -88,12 +96,14 @@ Every authenticated route is explicitly `noindex`.
 ## Project layout
 
 ```
-prisma/schema.prisma     14 models, 6 enums
+prisma/schema.prisma     40 models, 17 enums
+prisma/migrations/*      21 committed migrations
 prisma/seed.ts           demo classes, students and grades
 src/app/(app)/layout.tsx  session gate: verifies the cookie, redirects to /login
 src/lib/data/*           server-only reads — never network-reachable
 src/lib/actions/*        "use server" mutations only
 src/lib/auth/guards.ts   requireUser / requireCourseTeacher / requireSubmissionTeacher
+src/lib/sdms/access.ts   school-scoped guards: requireSchoolAdmin / requireCohortManager
 src/components/ui/*      shadcn primitives
 ```
 

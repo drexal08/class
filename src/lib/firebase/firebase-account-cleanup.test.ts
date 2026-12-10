@@ -36,17 +36,33 @@ function fakeAuth(options: Options = {}) {
     async getUsers(identifiers) {
       calls.getUsers.push(identifiers);
       if (options.getUsersThrows) throw new Error("malformed identifier");
-      return {
-        users:
-          options.users ??
-          identifiers.flatMap((identifier) => {
-            const uid =
-              "uid" in identifier
-                ? options.byUid?.[identifier.uid]
-                : options.byEmail?.[identifier.email];
-            return uid ? [{ uid }] : [];
-          }),
+      // Which UID each identifier points at, if any.
+      const resolvesTo = (identifier: Identifier): string | null => {
+        if ("uid" in identifier) {
+          return (
+            options.byUid?.[identifier.uid] ??
+            // With supplied users, a UID identifier that names one of them
+            // is a match.
+            (options.users?.some((user) => user.uid === identifier.uid)
+              ? identifier.uid
+              : null)
+          );
+        }
+        return options.byEmail?.[identifier.email] ?? null;
       };
+      const matched = identifiers.flatMap((identifier) => {
+        const uid = resolvesTo(identifier);
+        return uid ? [{ uid }] : [];
+      });
+      const users = options.users ?? matched;
+      // The Admin SDK reports the identifiers that matched nothing rather
+      // than throwing, so the fake does the same.
+      const notFound = identifiers.filter((identifier) => {
+        const uid = resolvesTo(identifier);
+        if (!uid) return true;
+        return !users.some((user) => user.uid === uid);
+      });
+      return { users, notFound };
     },
     async getUser(uid) {
       calls.getUser.push(uid);
@@ -136,7 +152,7 @@ describe("closing Firebase accounts", () => {
     ]);
 
     assert.deepEqual(calls.deleteUsers, [["uid-1", "uid-2"]]);
-    assert.deepEqual(result, { closed: 2, failed: 0 });
+    assert.deepEqual(result, { closed: 2, failed: 0, missing: 0 });
   });
 
   it("falls back to one lookup at a time and does not fail on an account that is gone", async () => {
@@ -154,7 +170,20 @@ describe("closing Firebase accounts", () => {
     assert.equal(calls.getUser.length, 2);
     assert.equal(calls.getUserByEmail.length, 2);
     assert.deepEqual(calls.deleteUsers, [["uid-1", "uid-bad"]]);
-    assert.deepEqual(result, { closed: 2, failed: 0 });
+    assert.deepEqual(result, { closed: 2, failed: 0, missing: 0 });
+  });
+
+  it("counts an account that has no Firebase record at all as missing, not failed", async () => {
+    const { auth } = fakeAuth({ byUid: { "uid-1": "uid-1" } });
+
+    const result = await closeAccounts(auth, [
+      account({ id: "uid-1", email: "known@example.com" }),
+      account({ id: "uid-2", email: "never-existed@example.com" }),
+    ]);
+
+    // The account that does not exist has no door to close. It is reported
+    // separately so the admin can tell it apart from a deleted account.
+    assert.deepEqual(result, { closed: 1, failed: 0, missing: 1 });
   });
 
   it("counts a lookup that fails for any other reason", async () => {
@@ -165,7 +194,7 @@ describe("closing Firebase accounts", () => {
 
     const result = await closeAccounts(auth, [account()]);
 
-    assert.deepEqual(result, { closed: 0, failed: 2 });
+    assert.deepEqual(result, { closed: 0, failed: 2, missing: 0 });
   });
 
   it("disables and revokes a UID that deleteUsers refused", async () => {
@@ -181,7 +210,7 @@ describe("closing Firebase accounts", () => {
 
     assert.deepEqual(calls.updateUser, ["uid-2"]);
     assert.deepEqual(calls.revokeRefreshTokens, ["uid-2"]);
-    assert.deepEqual(result, { closed: 2, failed: 0 });
+    assert.deepEqual(result, { closed: 2, failed: 0, missing: 0 });
   });
 
   it("reports a UID that cannot be deleted or disabled", async () => {
@@ -196,13 +225,13 @@ describe("closing Firebase accounts", () => {
       account({ id: "uid-2", email: "two@example.com" }),
     ]);
 
-    assert.deepEqual(result, { closed: 1, failed: 1 });
+    assert.deepEqual(result, { closed: 1, failed: 1, missing: 0 });
   });
 
   it("does nothing when the cohort has no accounts", async () => {
     const { auth, calls } = fakeAuth();
 
-    assert.deepEqual(await closeAccounts(auth, []), { closed: 0, failed: 0 });
+    assert.deepEqual(await closeAccounts(auth, []), { closed: 0, failed: 0, missing: 0 });
     assert.equal(calls.getUsers.length, 0);
     assert.equal(calls.deleteUsers.length, 0);
   });
@@ -221,6 +250,6 @@ describe("closing Firebase accounts", () => {
 
     assert.equal(calls.getUsers.length, 2);
     assert.equal(calls.getUsers[0]?.length, 100);
-    assert.deepEqual(result, { closed: 101, failed: 0 });
+    assert.deepEqual(result, { closed: 101, failed: 0, missing: 0 });
   });
 });

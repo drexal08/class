@@ -14,6 +14,7 @@ export const DELETION_PHRASES = {
   schools: "DELETE ALL SCHOOLS",
   school: "DELETE THIS SCHOOL",
   teachersSelected: "DELETE SELECTED TEACHERS",
+  orphanAccounts: "DELETE ORPHAN ACCOUNTS",
 } as const;
 
 export const COHORT_DELETION_PHRASE = "DELETE THIS COHORT";

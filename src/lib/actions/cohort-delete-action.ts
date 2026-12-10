@@ -110,6 +110,15 @@ export async function deleteCohortAction(
         identities: member.identities.map((identity) => identity.providerUid),
       })),
     );
+    if (!cleanup.configured && cleanup.failed > 0) {
+      // Without credentials nothing can be closed. Deleting the rows anyway
+      // would leave every student with a working sign-in for a class that no
+      // longer exists, so the cohort stays until this is fixed.
+      return {
+        error:
+          "This deployment has no Firebase service account, so the sign-in accounts cannot be closed. The cohort was not deleted; add FIREBASE_SERVICE_ACCOUNT_KEY and try again.",
+      };
+    }
     if (cleanup.failed > 0) {
       return {
         error: `Could not close ${plural(cleanup.failed, "Firebase sign-in account", "Firebase sign-in accounts")}. The cohort was not deleted; check the Firebase service account and try again.`,
@@ -147,6 +156,7 @@ export async function deleteCohortAction(
               accountsKept: members - accounts.count,
               firebaseConfigured: cleanup.configured,
               firebaseAccountsClosed: cleanup.closed,
+              firebaseAccountsMissing: cleanup.missing,
             },
           },
         });
@@ -165,6 +175,11 @@ export async function deleteCohortAction(
             ? ` and ${plural(cleanup.closed, "Firebase sign-in account", "Firebase sign-in accounts")} closed`
             : ""
         }.`,
+      );
+    }
+    if (cleanup.missing > 0) {
+      parts.push(
+        `${plural(cleanup.missing, "student had no Firebase sign-in account", "students had no Firebase sign-in account")} to close.`,
       );
     }
     if (kept > 0) {

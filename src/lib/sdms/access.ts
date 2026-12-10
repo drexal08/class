@@ -2,13 +2,17 @@ import "server-only";
 
 import { AuthError, requireUser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
+import {
+  cohortScopeDecision,
+  platformScopeDecision,
+  schoolScopeDecision,
+} from "@/lib/sdms/scope";
 import type { SessionUser } from "@/lib/types";
 
 export async function requireSuperuser(): Promise<SessionUser> {
   const user = await requireUser();
-  if (user.platformRole !== "SUPERUSER") {
-    throw new AuthError("Only platform superusers can do that");
-  }
+  const decision = platformScopeDecision({ platformRole: user.platformRole });
+  if (!decision.allowed) throw new AuthError(decision.reason);
   return user;
 }
 
@@ -27,16 +31,21 @@ export async function requireSchoolMember(
       disabledAt: true,
       members: {
         where: { userId: user.id, status: "ACTIVE" },
-        select: { id: true, role: true, status: true },
+        select: { id: true, schoolId: true, role: true, status: true },
       },
     },
   });
   if (!school || school.disabledAt) throw new AuthError("That school is unavailable");
-  const membership = school.members[0];
-  if (!membership) throw new AuthError("You are not an active member of this school");
-  if (options.admin && membership.role !== "ADMIN") {
-    throw new AuthError("Only a school admin can do that");
-  }
+  const membership = school.members[0] ?? null;
+  // The query already scoped the membership to this school; the decision
+  // checks `schoolId` anyway, so a later change to the query cannot widen
+  // access without the tests noticing.
+  const decision = schoolScopeDecision({
+    targetSchoolId: schoolId,
+    membership,
+    requireAdmin: options.admin,
+  });
+  if (!decision.allowed) throw new AuthError(decision.reason);
   return { user, school, membership };
 }
 
@@ -55,7 +64,7 @@ export async function getSchoolMember(schoolId: string, userId: string) {
       disabledAt: true,
       members: {
         where: { userId, status: "ACTIVE" },
-        select: { id: true, role: true, status: true },
+        select: { id: true, schoolId: true, role: true, status: true },
       },
     },
   });
@@ -93,7 +102,7 @@ async function resolveCohortAccess(
           disabledAt: true,
           members: {
             where: { userId: user.id, status: "ACTIVE" },
-            select: { role: true },
+            select: { schoolId: true, role: true, status: true },
           },
         },
       },
@@ -107,17 +116,15 @@ async function resolveCohortAccess(
   if (!cohort || cohort.archivedAt || cohort.school.disabledAt) {
     throw new AuthError("That cohort is unavailable");
   }
-  const membership = cohort.school.members[0];
-  if (!membership) throw new AuthError("You are not an active member of this school");
-
-  const isAdmin = membership.role === "ADMIN";
-  const isOwner = cohort.ownerId === user.id;
-  if (level === "owner" && !isAdmin && !isOwner) {
-    throw new AuthError("Only the cohort owner or a school admin can do that");
-  }
-  if (level === "manager" && !isAdmin && !isOwner && cohort.courses.length === 0) {
-    throw new AuthError("Only a teacher of this cohort can do that");
-  }
+  const membership = cohort.school.members[0] ?? null;
+  const decision = cohortScopeDecision({
+    schoolId: cohort.schoolId,
+    membership,
+    isOwner: cohort.ownerId === user.id,
+    teachesInCohort: cohort.courses.length > 0,
+    level,
+  });
+  if (!decision.allowed) throw new AuthError(decision.reason);
   return { user, cohort, membership };
 }
 

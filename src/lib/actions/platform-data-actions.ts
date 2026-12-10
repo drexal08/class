@@ -38,22 +38,35 @@ async function confirm(
  *
  * The database row is what the app reads, so the deletion is already done by
  * the time this runs; this only makes sure the sign-in door is closed too.
- * A deployment without Firebase credentials simply skips this step.
+ *
+ * A deployment without Firebase credentials **cannot** close anything, so it
+ * reports every address as a failure instead of skipping the step quietly.
+ * Skipping it is what let a deleted account keep working.
  */
-async function closeFirebaseDoors(emails: string[]): Promise<number> {
+async function closeFirebaseDoors(emails: string[]): Promise<{
+  closed: number;
+  failed: number;
+}> {
   const auth = await getAdminAuth();
-  if (!auth) return 0;
+  if (!auth) return { closed: 0, failed: emails.length };
   let closed = 0;
+  let failed = 0;
   for (const email of emails) {
     try {
       const record = await auth.getUserByEmail(email);
       await auth.deleteUser(record.uid);
       closed += 1;
-    } catch {
-      // No Firebase account for this address; nothing to close.
+    } catch (error) {
+      // No Firebase account for this address; nothing to close. Anything
+      // else is a failure to close a door that is still open.
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
+      if (code !== "auth/user-not-found") failed += 1;
     }
   }
-  return closed;
+  return { closed, failed };
 }
 
 /**
@@ -110,21 +123,30 @@ export async function deleteAllStudentsAction(
       return { success: true, message: "There are no student accounts to delete." };
     }
 
-    await prisma.user.deleteMany({
-      where: { id: { in: students.map((student) => student.id) } },
-    });
+    // Firebase goes first. Deleting the rows while the sign-in accounts stay
+    // open leaves accounts that still work for a class that no longer
+    // exists, so a failure here stops the deletion.
     const closed = await closeFirebaseDoors(
       students.map((student) => student.email),
     );
+    if (closed.failed > 0) {
+      return {
+        error: `Could not close ${closed.failed} sign-in accounts. Nothing was deleted; check the Firebase service account and try again.`,
+      };
+    }
+
+    await prisma.user.deleteMany({
+      where: { id: { in: students.map((student) => student.id) } },
+    });
 
     await recordDeletion(actor.id, "PLATFORM_STUDENTS_DELETED", {
       accounts: students.length,
-      firebaseAccountsClosed: closed,
+      firebaseAccountsClosed: closed.closed,
     });
     revalidatePath("/platform");
     return {
       success: true,
-      message: `Deleted ${students.length} student accounts and closed ${closed} sign-in doors.`,
+      message: `Deleted ${students.length} student accounts and closed ${closed.closed} sign-in doors.`,
     };
   });
 }
@@ -148,16 +170,23 @@ export async function deleteAllTeachersAction(
     }
 
     const ids = teachers.map((teacher) => teacher.id);
-    const released = await releaseOwnedRows(ids, actor.id);
-    await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    // Firebase first: the sign-in accounts must be closed before the rows
+    // that describe them disappear.
     const closed = await closeFirebaseDoors(
       teachers.map((teacher) => teacher.email),
     );
+    if (closed.failed > 0) {
+      return {
+        error: `Could not close ${closed.failed} sign-in accounts. Nothing was deleted; check the Firebase service account and try again.`,
+      };
+    }
+    const released = await releaseOwnedRows(ids, actor.id);
+    await prisma.user.deleteMany({ where: { id: { in: ids } } });
 
     await recordDeletion(actor.id, "PLATFORM_TEACHERS_DELETED", {
       accounts: teachers.length,
       rowsReleased: released,
-      firebaseAccountsClosed: closed,
+      firebaseAccountsClosed: closed.closed,
     });
     revalidatePath("/platform");
     return {
@@ -195,16 +224,23 @@ export async function deleteSelectedTeachersAction(
     }
 
     const teacherIds = teachers.map((teacher) => teacher.id);
-    const released = await releaseOwnedRows(teacherIds, actor.id);
-    await prisma.user.deleteMany({ where: { id: { in: teacherIds } } });
+    // Firebase first: the sign-in accounts must be closed before the rows
+    // that describe them disappear.
     const closed = await closeFirebaseDoors(
       teachers.map((teacher) => teacher.email),
     );
+    if (closed.failed > 0) {
+      return {
+        error: `Could not close ${closed.failed} sign-in accounts. Nothing was deleted; check the Firebase service account and try again.`,
+      };
+    }
+    const released = await releaseOwnedRows(teacherIds, actor.id);
+    await prisma.user.deleteMany({ where: { id: { in: teacherIds } } });
 
     await recordDeletion(actor.id, "PLATFORM_TEACHERS_DELETED", {
       accounts: teachers.length,
       rowsReleased: released,
-      firebaseAccountsClosed: closed,
+      firebaseAccountsClosed: closed.closed,
     });
     revalidatePath("/platform");
     return {
@@ -233,16 +269,23 @@ export async function deleteAllAccountsAction(
     }
 
     const ids = accounts.map((account) => account.id);
-    const released = await releaseOwnedRows(ids, actor.id);
-    await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    // Firebase first: the sign-in accounts must be closed before the rows
+    // that describe them disappear.
     const closed = await closeFirebaseDoors(
       accounts.map((account) => account.email),
     );
+    if (closed.failed > 0) {
+      return {
+        error: `Could not close ${closed.failed} sign-in accounts. Nothing was deleted; check the Firebase service account and try again.`,
+      };
+    }
+    const released = await releaseOwnedRows(ids, actor.id);
+    await prisma.user.deleteMany({ where: { id: { in: ids } } });
 
     await recordDeletion(actor.id, "PLATFORM_ACCOUNTS_DELETED", {
       accounts: accounts.length,
       rowsReleased: released,
-      firebaseAccountsClosed: closed,
+      firebaseAccountsClosed: closed.closed,
     });
     revalidatePath("/platform");
     return {

@@ -20,6 +20,7 @@ import {
   deleteSchoolAction,
   deleteSelectedTeachersAction,
 } from "@/lib/actions/platform-data-actions";
+import { deleteOrphanedFirebaseAccountsAction } from "@/lib/actions/orphan-accounts-action";
 import type { PlatformCounts } from "@/lib/data/platform-types";
 import { DELETION_PHRASES } from "@/lib/sdms/deletion-phrases";
 
@@ -51,6 +52,7 @@ export function DataControls({ counts }: { counts: PlatformCounts }) {
     <div className="space-y-6">
       <PlatformTotals counts={counts} />
       <AccountRemovals counts={counts} />
+      <OrphanedSignIns />
       <StructureRemovals
         counts={counts}
         schoolId={schoolId}
@@ -64,6 +66,37 @@ export function DataControls({ counts }: { counts: PlatformCounts }) {
         chosenCount={chosenTeachers.length}
       />
     </div>
+  );
+}
+
+/**
+ * The sign-in accounts nobody claims.
+ *
+ * A cohort deletion that ran before the cleanup existed removed the roster
+ * but left the Firebase account working, so a student could still sign in to
+ * a class that was gone. Nothing in the database can see those accounts, so
+ * this compares the Firebase project with the accounts the system knows and
+ * closes the difference.
+ */
+function OrphanedSignIns() {
+  return (
+    <Panel>
+      <PanelHeader
+        title="Sign-in accounts with no owner"
+        description="Firebase accounts that no account in the system claims."
+      />
+      <PanelRows>
+        <PanelRow>
+          <DangerAction
+            action={deleteOrphanedFirebaseAccountsAction}
+            phrase={DELETION_PHRASES.orphanAccounts}
+            title="Close the orphaned sign-in accounts"
+            description="Every Firebase account whose UID and email belong to no account in the system."
+            impact="Only accounts that match nothing are closed. An account that matches by UID or by email is left alone, and your own account is never a candidate."
+          />
+        </PanelRow>
+      </PanelRows>
+    </Panel>
   );
 }
 

@@ -142,16 +142,22 @@ sources; anything that fails to resolve is usually a missing patch (above).
 
 ### Deploying
 
-Deploys come from the Cloudflare build connected to this repository, not from a
-GitHub Action: a push builds on Cloudflare's Linux builders and uploads the
-Worker `class`. There is deliberately no `.github/workflows` deploy job, because
-a second deployer would race the first and could finish last with an older
-build.
+Deploys come from `.github/workflows/deploy-workers.yml`: a push to `main`
+builds on GitHub's Linux runners and uploads the Worker `class`. There is **no**
+Cloudflare Builds integration connected to this repository — every Worker
+version in the account was uploaded by hand or by that workflow.
 
-Because the build runs on Cloudflare's side, `NEXT_PUBLIC_*` values must be set
-in the Worker's build configuration (they are inlined at build time), the
-runtime values as Worker secrets, and migrations must be applied separately
-(`npm run db:deploy`) — the build never touches the schema.
+The workflow runs the same four commands as the quality gate
+(`.github/workflows/ci.yml`: typecheck, lint, test, build) before it uploads,
+and it holds a `concurrency` group, so two deploys cannot overlap and an older
+commit cannot finish last and overwrite a newer Worker with an older bundle.
+
+`NEXT_PUBLIC_*` values are build-time: they are inlined into the bundle, so
+they are read from the workflow's environment (GitHub repository secrets) when
+the workflow builds, and from the Worker's build configuration when the build
+runs on Cloudflare's side. The runtime values are Worker secrets. Migrations
+must be applied separately (`npm run db:deploy`) — the build never touches the
+schema.
 
 ### Environment variables
 

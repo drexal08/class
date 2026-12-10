@@ -130,6 +130,30 @@ it is a student or a teacher before anything is created, so nobody lands in the
 student experience by accident. The role is only honoured on creation — after
 that, only an admin can change roles.
 
+## School roster import and student-number sign-in (SDMS)
+
+Three more variables are needed if you use the roster import or let students
+sign in with their student number. Without them the import preview returns a
+configuration error and `/api/auth/student-code` answers 503.
+
+```ini
+# The permanent domain synthetic student addresses are built from.
+# A student with number 00123456 signs in as 00123456@<this domain>.
+# Decide it before the first import and never change it afterwards.
+NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN="students.example.edu"
+
+# HMAC secret for student numbers, IP addresses and other SDMS tokens.
+#   openssl rand -base64 32
+# The app falls back to a public constant when this is unset. That is fine
+# locally and NOT acceptable in production.
+SDMS_SECRET=""
+
+# Comma-separated Google addresses that bootstrap platform superuser rights.
+# Only addresses that match a verified Google identity count. Removing an
+# address from the list does not demote an existing superuser.
+SUPERUSER_EMAILS="you@example.edu"
+```
+
 ## CLA Bridge imports (optional)
 
 CLA Bridge was a standalone app on its own Firebase project. Its students are

@@ -5,6 +5,7 @@ import { cache } from "react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { ClaimRequiredError } from "@/lib/auth/claim";
 import { prisma } from "@/lib/prisma";
+import { courseSchoolScopeDecision } from "@/lib/sdms/scope";
 import {
   canCommentOnStream,
   canPostOnStream,
@@ -91,7 +92,7 @@ export const requireCourseAccess = cache(
             disabledAt: true,
             members: {
               where: { userId: user.id, status: "ACTIVE" },
-              select: { role: true },
+              select: { schoolId: true, role: true, status: true },
             },
           },
         },
@@ -103,11 +104,17 @@ export const requireCourseAccess = cache(
     });
     if (!course) throw new AuthError("That class no longer exists");
 
-    if (course.school?.disabledAt) {
-      throw new AuthError("This school is disabled");
-    }
+    // The school overlay is scoped to this class's own school: being an admin
+    // of one school says nothing about another.
+    const schoolScope = courseSchoolScopeDecision({
+      schoolId: course.schoolId,
+      schoolDisabled: Boolean(course.school?.disabledAt),
+      membership: course.school?.members[0] ?? null,
+    });
+    if (!schoolScope.allowed) throw new AuthError(schoolScope.reason);
+
     const enrollment = course.enrollments[0] ?? null;
-    const schoolAdmin = course.school?.members[0]?.role === "ADMIN";
+    const schoolAdmin = schoolScope.isSchoolAdmin;
     if (enrollment && !enrollment.active && !schoolAdmin) {
       throw new AuthError("You no longer have access to this class");
     }

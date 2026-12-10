@@ -1,0 +1,58 @@
+name: CI
+
+# The quality gate. Every push and pull request runs the same four commands a
+# developer is asked to run before handing work back (see AGENTS.md):
+#
+#   npm run typecheck   tsc --noEmit
+#   npm run lint        eslint .
+#   npm run test        tsx --test "src/lib/**/*.test.ts"
+#   npm run build       prisma generate && next build
+#
+# Without this, a broken build only reaches a reviewer if a human remembers to
+# run the commands. The build needs no database, no Firebase credentials and
+# no secrets: every client in the app is constructed lazily, so `next build`
+# succeeds with an empty environment.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# One run at a time per branch. A newer commit cancels the older run so a
+# stale commit cannot report a green build that no longer matches the tree.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # `npm ci` runs `postinstall`, which is `prisma generate && patch-package`.
+      # The patches are what make the OpenNext bundle work on Windows; they are
+      # no-ops on Linux, but they must still be applied so the tree that CI
+      # builds is the tree that a developer builds.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm run test
+
+      - name: Production build
+        run: npm run build

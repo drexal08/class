@@ -1,6 +1,6 @@
 # Status — the current state of LMS Core
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-10
 
 This file is the single place that says what is true *now*. Everything else in
 `docs/` describes a rule, a product domain or a historical decision; if one of
@@ -25,7 +25,7 @@ Everything below was run against the tree at the commit named in
 |------|--------|
 | `npm run typecheck` | ✅ 0 errors |
 | `npm run lint` | ✅ 0 errors, 0 warnings |
-| `npm run test` | ✅ **231 tests / 58 suites, 0 failing** |
+| `npm run test` | ✅ **245 tests / 61 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
 | `npm audit` | ⚠️ 46 findings (2 critical, 18 high) after the `next@16.5.0` and `prisma@7.10.1` upgrades — the reachable `next`/OpenNext set is cleared; the two criticals (`cross-spawn`, `websocket-driver`) are build-/unused-path only; see `AUDIT_FINDINGS.md` |
@@ -104,7 +104,8 @@ subject assignments, roster import with preview and commit, student-number
 sign-in with rate limiting and dispute locking, the `/welcome` claim flow, the
 school console (teachers, cohorts, disputes, imports, join codes, terms,
 promotion, settings, report cards), the platform console (schools, accounts,
-audit log, global search, account merge, migration rehearsal), account merge
+audit log, global search, account merge, orphan Firebase sign-in cleanup,
+migration rehearsal), account merge
 that archives rather than deletes, and promotion that moves students without
 resetting credentials.
 
@@ -266,13 +267,21 @@ on staff, or own classes/attendance sessions are kept; the rule is
 Firebase is cleaned before the database transaction, so a cleanup failure
 leaves the cohort intact and the action can be retried safely. The batching,
 per-identifier fallback and disable-on-refusal rules live in
-`src/lib/firebase/firebase-account-cleanup.ts` and have 11 tests; 231 in total.
+`src/lib/firebase/firebase-account-cleanup.ts` and have 11 tests; 245 in total.
 Cohort course deletion shares `src/lib/sdms/delete-courses.ts` with the
 platform console.
 
+**Done (2026-12-10).** The platform Data controls can find and close Firebase
+accounts that match neither a current LMS user id, linked Firebase identity nor
+email. The action is superuser-only, protects the current superuser, requires
+the phrase `DELETE ORPHAN ACCOUNTS`, processes accounts in batches, and disables
+and revokes tokens when Firebase refuses deletion. Partial results are written
+to the audit log. The pure matching rules are covered by
+`src/lib/firebase/orphan-accounts.test.ts`.
+
 ### 9. No component or end-to-end tests
 
-231 unit tests cover the pure logic. There are no component tests and no
+245 unit tests cover the pure logic. There are no component tests and no
 browser tests, so every UI is unverified by machine. The cheapest missing
 test is the print sheet: render `ReportCardSheet` to static HTML and assert
 `scaleTop === 433.8 + expandedBy` and that the table bottom is above it. A
