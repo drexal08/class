@@ -517,7 +517,7 @@ function MarksTable({ card, layout }: { card: ReportCard; layout: ReportCardTabl
         AVERAGE
       </Cell>
       <Cell column={2} width={10} align="center" bold fill={ROW_FILL}>
-        {totals.average === null ? "" : `${Math.round(totals.average)}%`}
+        {totals.average === null ? "" : `${totals.average.toFixed(1)}%`}
       </Cell>
       <Cell column={12} width={2} fill={ROW_FILL} border={false} />
     </Row>,

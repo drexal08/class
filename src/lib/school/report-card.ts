@@ -492,9 +492,12 @@ export function buildReportCard(input: {
     totalScore += Math.round(average * subject.credits);
   }
 
+  // The total average is the one figure that keeps a decimal place: it is the
+  // score divided by the credits, and rounding it to a whole number would lose
+  // the fraction the school prints.
   const average =
     totalCredits > 0
-      ? Math.round(totalScore / totalCredits)
+      ? Math.round((totalScore / totalCredits) * 10) / 10
       : null;
 
   const position =
