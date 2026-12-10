@@ -161,7 +161,7 @@ export function SchoolAdminLayout({
   }
 
   return (
-    <div className="console-ui flex min-h-[calc(100dvh-8rem)] items-start">
+    <div className="console-ui flex min-h-[calc(100dvh-4rem)] items-start">
       <ConsoleSidebar
         label="School admin navigation"
         title={school.name}

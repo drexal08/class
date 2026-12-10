@@ -95,7 +95,7 @@ export default async function StreamPage({
           )}
         </div>
 
-        <aside className="space-y-4">
+        <aside className="space-y-4 lg:sticky lg:top-20 lg:h-fit">
           <Card className="p-5">
             <h2 className="section-title flex items-center gap-2">
               <CalendarClock

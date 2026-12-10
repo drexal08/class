@@ -30,7 +30,13 @@ export default async function AppLayout({
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <AppHeader user={user} />
-      <main id="main" className="flex-1 pb-16">
+      {/*
+        No trailing padding on the shell: every page already pads its own
+        content, so a fixed strip here stacked on top of that and left an
+        empty band at the bottom of the document. The pages that need the
+        console to fill the viewport measure from the header alone.
+      */}
+      <main id="main" className="flex-1">
         {children}
       </main>
     </div>
