@@ -5,10 +5,8 @@ Firebase Auth/Admin, Pusher). This file is the shared memory for coding agents
 working on the repository; deeper product notes live in `README.md`,
 `SETUP.md` and `docs/`.
 
-Current status: `main` includes native Bridge, school-record, report-card,
-cohort-import, promotion, account-lifecycle and console work. See
-`docs/remaining-work.md` for work that still needs a signed-in browser or live
-service credentials. Run typecheck, lint and build after code changes.
+For what is true *right now* — the verified gates, what is done, what is
+still open — read `docs/STATUS.md`. This file is the map and the rules.
 
 ## Commands
 
@@ -16,6 +14,7 @@ service credentials. Run typecheck, lint and build after code changes.
 npm run dev          # local development
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
+npm run test         # tsx --test "src/lib/**/*.test.ts"
 npm run build        # prisma generate && next build
 npm run db:generate  # regenerate the Prisma client after schema changes
 npm run db:migrate   # create/apply a dev migration
@@ -23,8 +22,9 @@ npm run db:deploy    # apply committed migrations in production
 npm run db:seed      # demo data
 ```
 
-Run typecheck, lint and build before handing work back. A clean tree means all
-three pass.
+Run typecheck, lint, test and build before handing work back. A clean tree
+means all four pass. CI runs the same four on every push and pull request
+(`.github/workflows/ci.yml`), so a broken tree cannot reach `main` unnoticed.
 
 ## Architecture rules
 
@@ -139,10 +139,10 @@ The same source also deploys to Cloudflare Workers through OpenNext
 (`wrangler.jsonc`, `open-next.config.ts`). `npm run preview:workers` runs the
 whole app in workerd locally; `npm run deploy:workers` builds and deploys.
 `src/lib/prisma.ts` detects workerd and sets `maxUses: 1` so a pool socket is
-never reused across requests; the Vercel path is unchanged. `@opennextjs/
-cloudflare` is pinned to `1.20.1` because newer releases require Next
-`>=16.4.5` (the app is on `16.2.6`). Full setup, secrets and Hyperdrive notes:
-`docs/deployment.md`.
+never reused across requests; the Vercel path is unchanged. The installed pair
+is `next@16.5.0` with `@opennextjs/cloudflare@1.20.19` (the adapter needs Next
+`>=16.4.5`, so the two move together). Full setup, secrets and Hyperdrive
+notes: `docs/deployment.md`.
 
 Two constraints follow from that target and must not be undone:
 
@@ -151,8 +151,27 @@ Two constraints follow from that target and must not be undone:
   lives in `src/app/(app)/layout.tsx`; the signed-in `/` shortcut is a
   cookie-conditioned `beforeFiles` rewrite in `next.config.ts`. Adding a proxy
   back makes `npm run deploy:workers` fail.
-- **`patches/@opennextjs+aws+4.0.2.patch`** (applied by `postinstall`) passes
-  `"junction"` to `symlinkSync` on Windows, which needs no privilege there, and
-  **`patches/@opennextjs+cloudflare+1.20.1.patch`** stops the generated wasm
-  loader from pasting unescaped Windows paths into JS source. Do not drop them
-  while OpenNext still does either thing; both are no-ops on Linux.
+- **`patches/@opennextjs+aws+4.2.1.patch`** (applied by `postinstall`) passes
+  `"junction"` to `symlinkSync` on Windows, which needs no privilege there. Do
+  not drop it while OpenNext still does that; it is a no-op on Linux. The old
+  cloudflare Windows-path patch is gone: 1.20.19 normalizes traced paths before
+  it writes the Turbopack chunk table, and `opennextjs-cloudflare build` on
+  Windows is the check.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
