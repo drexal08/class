@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { requireAdmin, requireCourseAccess } from "@/lib/auth/guards";
 import { getCurrentUser } from "@/lib/auth/session";
+import { enabledSubjectNamesFor } from "@/lib/data/report-card";
 import { prisma } from "@/lib/prisma";
 import { resolveCourseAccess } from "@/lib/rules";
 
@@ -18,6 +19,57 @@ import { resolveCourseAccess } from "@/lib/rules";
 export type CourseSummary = Awaited<
   ReturnType<typeof listUserCourses>
 >[number];
+
+/**
+ * One enrollment as the list view reads it.
+ *
+ * The Prisma client is reached through a lazy proxy, so the rows arrive
+ * untyped; this names the shape instead of trusting the proxy.
+ */
+type EnrollmentRow = {
+  role: import("@/generated/prisma/client").$Enums.Role;
+  course: {
+    id: string;
+    name: string;
+    section: string | null;
+    subject: string | null;
+    room: string | null;
+    code: string;
+    accent: string;
+    archived: boolean;
+    kind: "HOMEROOM" | "SUBJECT" | "STREAM";
+    combination: { name: string } | null;
+    teacher: { id: string; displayName: string | null; email: string };
+    _count: { enrollments: number; assignments: number };
+  };
+};
+
+/**
+ * Whether a class belongs in a student's own list.
+ *
+ * A student sees the subjects the school admin set for their stream and the
+ * homeroom they share with their cohort — never the roster-only stream class
+ * or a subject the admin removed or disabled. Teachers keep every class.
+ */
+function studentCourseIsVisible(
+  enrollment: EnrollmentRow,
+  enabledSubjects: Set<string> | null,
+): boolean {
+  if (enrollment.role !== "STUDENT") return true;
+  const course = enrollment.course;
+  if (course.kind === "STREAM") return false;
+  if (course.kind === "HOMEROOM") return true;
+  // A subject class carrying the stream's combination name is a roster row,
+  // not a mark-bearing subject, and must not be a class.
+  if (course.combination?.name && course.combination.name === course.subject) {
+    return false;
+  }
+  // No configured curriculum (a plain enrolled student) keeps what they
+  // joined; a configured one hides everything the admin did not enable.
+  if (!enabledSubjects) return true;
+  const key = (course.subject ?? course.name).trim().toLocaleLowerCase("en");
+  return enabledSubjects.has(key);
+}
 
 export async function listUserCourses(): Promise<
   Array<{
@@ -37,7 +89,7 @@ export async function listUserCourses(): Promise<
   const user = await getCurrentUser();
   if (!user) return [];
 
-  const enrollments = await prisma.enrollment.findMany({
+  const enrollments = (await prisma.enrollment.findMany({
     where: {
       userId: user.id,
       active: true,
@@ -59,31 +111,27 @@ export async function listUserCourses(): Promise<
           code: true,
           accent: true,
           archived: true,
+          kind: true,
+          combination: { select: { name: true } },
           teacher: { select: { id: true, displayName: true, email: true } },
           _count: { select: { enrollments: true, assignments: true } },
         },
       },
     },
-  });
+  })) as EnrollmentRow[];
 
-  return enrollments.map((enrollment: {
-    course: {
-      id: string;
-      name: string;
-      section: string | null;
-      subject: string | null;
-      room: string | null;
-      code: string;
-      accent: string;
-      archived: boolean;
-      teacher: { id: string; displayName: string | null; email: string };
-      _count: { enrollments: number; assignments: number };
-    };
-    role: import("@/generated/prisma/client").$Enums.Role;
-  }) => ({
-    ...enrollment.course,
-    enrollmentRole: enrollment.role,
-  }));
+  // A student's classes come from the curriculum the school admin set, so the
+  // stream roster class ("S4", "Math and Science Stream One") and any subject
+  // they removed or disabled never reach the dashboard.
+  const enabledSubjects =
+    user.role === "STUDENT" ? await enabledSubjectNamesFor(user.id) : null;
+
+  return enrollments
+    .filter((enrollment) => studentCourseIsVisible(enrollment, enabledSubjects))
+    .map((enrollment) => ({
+      ...enrollment.course,
+      enrollmentRole: enrollment.role,
+    }));
 }
 
 export async function listArchivedCourses(): Promise<

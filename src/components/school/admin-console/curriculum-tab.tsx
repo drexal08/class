@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Save, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { combinationCodeForStream, LEVELS, subjectsFor } from "@/lib/bridge/combinations";
 import { saveStreamCurriculumAction } from "@/lib/actions/school-admin-actions";
 import type { CurriculumSubject } from "@/lib/school/report-card";
+import { cn } from "@/lib/utils";
 import type { Combination } from "./types";
 
 function initialCurriculum(
@@ -78,7 +79,13 @@ function StreamCurriculum({
           <section key={kind} className="space-y-2">
             <h3 className="text-sm font-medium">{kind === "CORE" ? "Core subjects" : "Subsidiaries"}</h3>
             {subjects.map((subject, index) => subject.kind === kind ? (
-              <div key={`${kind}-${index}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+              <div
+                key={`${kind}-${index}`}
+                className={cn(
+                  "grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto_auto]",
+                  subject.disabled && "opacity-60",
+                )}
+              >
                 <Input
                   aria-label={`${kind} subject name`}
                   value={subject.name}
@@ -95,6 +102,19 @@ function StreamCurriculum({
                   value={subject.credits}
                   onChange={(event) => update(index, { credits: Number(event.target.value) })}
                 />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={!subject.disabled}
+                  title={subject.disabled
+                    ? "Hidden from students; its class and grades are kept"
+                    : "Visible to students in this stream"}
+                  onClick={() => update(index, { disabled: !subject.disabled })}
+                >
+                  {subject.disabled ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                  {subject.disabled ? "Disabled" : "Enabled"}
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -136,7 +156,7 @@ export function CurriculumTab({
     <Panel>
       <PanelHeader
         title="Subjects by stream"
-        description="Set which subjects are core or subsidiary in each stream and the credits report cards use. Bridge defaults are prefilled where a stream is recognized; saving here makes the school's curriculum authoritative."
+        description="Set which subjects are core or subsidiary in each stream and the credits report cards use. Bridge defaults are prefilled where a stream is recognized; saving here makes the school's curriculum authoritative. Students only see the subjects enabled here: disabling one hides its class from them while keeping the grades, and removing one archives its class."
       />
       <PanelBody className="space-y-3">
         {combinations.map((combination) => (

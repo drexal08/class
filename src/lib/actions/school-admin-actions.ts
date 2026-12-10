@@ -19,6 +19,7 @@ const curriculumSubjectSchema = z.object({
   name: z.string().trim().min(1).max(120),
   kind: z.enum(["CORE", "SUBSIDIARY"]),
   credits: z.number().min(0).max(20),
+  disabled: z.boolean().optional(),
 });
 const createSchoolSchema = z.object({
   name: schoolNameSchema,
@@ -296,6 +297,28 @@ export async function saveStreamCurriculumAction(
       ...existingCurriculum,
       [combinationId]: parsed.data,
     };
+    // Subjects the admin just removed from this stream. Removing a subject
+    // takes its class away from the students, but the class is shared across a
+    // cohort's streams, so it is only archived once no other stream still
+    // studies it.
+    const previousEntries = Array.isArray(existingCurriculum[combinationId])
+      ? (existingCurriculum[combinationId] as Array<{ name?: unknown }>)
+      : [];
+    const previousNames = new Set(
+      previousEntries
+        .map((subject) => normalizeAlias(String(subject?.name ?? "")))
+        .filter(Boolean),
+    );
+    const currentNames = new Set(parsed.data.map((subject) => normalizeAlias(subject.name)));
+    const removedNames = new Set([...previousNames].filter((name) => !currentNames.has(name)));
+    const otherStreamNames = new Set<string>();
+    for (const [streamId, entries] of Object.entries(curriculum)) {
+      if (streamId === combinationId || !Array.isArray(entries)) continue;
+      for (const subject of entries as Array<{ name?: unknown }>) {
+        const name = String(subject?.name ?? "");
+        if (name) otherStreamNames.add(normalizeAlias(name));
+      }
+    }
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       await tx.school.update({
         where: { id: schoolId },
@@ -387,6 +410,33 @@ export async function saveStreamCurriculumAction(
               where: { userId_courseId: { userId: teacher.userId, courseId: course.id } },
               create: { userId: teacher.userId, courseId: course.id, role: "TEACHER", active: true },
               update: { role: "TEACHER", active: true, leftAt: null },
+            });
+          }
+        }
+      }
+      if (removedNames.size > 0) {
+        const cohortIds = [
+          ...new Set(
+            streamCourses
+              .map((streamCourse) => streamCourse.cohortId)
+              .filter((cohortId): cohortId is string => Boolean(cohortId)),
+          ),
+        ];
+        for (const cohortId of cohortIds) {
+          const subjectCourses = (await tx.course.findMany({
+            where: { cohortId, kind: "SUBJECT", archived: false },
+            select: { id: true, name: true, subject: true },
+          })) as Array<{ id: string; name: string; subject: string | null }>;
+          const toArchive = subjectCourses
+            .filter((course) => {
+              const name = normalizeAlias(course.subject ?? course.name);
+              return removedNames.has(name) && !otherStreamNames.has(name);
+            })
+            .map((course) => course.id);
+          if (toArchive.length > 0) {
+            await tx.course.updateMany({
+              where: { id: { in: toArchive } },
+              data: { archived: true },
             });
           }
         }

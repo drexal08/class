@@ -167,6 +167,12 @@ export type CurriculumSubject = {
   name: string;
   kind: "CORE" | "SUBSIDIARY";
   credits: number;
+  /**
+   * A disabled subject keeps its class, grades and enrolment rows, but is
+   * hidden from the students' dashboard and class list until it is enabled
+   * again or deleted.
+   */
+  disabled?: boolean;
 };
 
 /**
@@ -368,7 +374,7 @@ function curriculumFrom(value: unknown): Record<string, CurriculumSubject[]> {
         return [];
       }
       seen.add(key);
-      return [{ name, kind, credits }];
+      return [{ name, kind, credits, disabled: row.disabled === true }];
     }).slice(0, 50);
   }
   return result;

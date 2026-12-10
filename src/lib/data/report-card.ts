@@ -39,9 +39,21 @@ type SubjectReference = {
   /** The credits each subject carries in the CLA Bridge. */
   credits: Map<string, number>;
   subjects: CurriculumSubject[];
+  /**
+   * Whether the school has a curriculum for this student's stream. A
+   * configured curriculum with every subject disabled is still configured;
+   * an unconfigured one is not, so a caller can leave a plain student's own
+   * classes alone.
+   */
+  configured: boolean;
 };
 
-const EMPTY_REFERENCE: SubjectReference = { core: new Set(), credits: new Map(), subjects: [] };
+const EMPTY_REFERENCE: SubjectReference = {
+  core: new Set(),
+  credits: new Map(),
+  subjects: [],
+  configured: false,
+};
 
 /**
  * The shapes the Prisma client hands back.
@@ -147,6 +159,7 @@ async function subjectReferenceFor(
           core: new Set(subjects.filter((subject) => subject.kind === "CORE").map((subject) => subject.name.toLocaleLowerCase("en"))),
           credits: new Map(subjects.map((subject) => [subject.name.toLocaleLowerCase("en"), subject.credits])),
           subjects,
+          configured: true,
         };
       }
     }
@@ -178,7 +191,37 @@ async function subjectReferenceFor(
     core: new Set(combo.cores.map((name) => name.toLowerCase())),
     credits,
     subjects,
+    configured: true,
   };
+}
+
+/**
+ * The subject names the school admin has left enabled for a student.
+ *
+ * A student's classes are the subjects the admin set for their stream: the
+ * roster-only stream class and any subject the admin removed or disabled must
+ * not appear. Returns `null` when the student has no configured curriculum —
+ * a plain enrolled student — so the caller keeps the classes they joined
+ * instead of hiding everything; an empty set means the curriculum exists but
+ * every subject is disabled.
+ */
+export async function enabledSubjectNamesFor(
+  userId: string,
+): Promise<Set<string> | null> {
+  const member = await prisma.cohortMember.findFirst({
+    where: { userId, status: "ACTIVE", cohort: { archivedAt: null } },
+    select: { cohort: { select: { id: true, grade: true, schoolId: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!member) return null;
+
+  const reference = await subjectReferenceFor(userId, member.cohort);
+  if (!reference.configured) return null;
+  return new Set(
+    reference.subjects
+      .filter((subject) => !subject.disabled)
+      .map((subject) => subject.name.trim().toLocaleLowerCase("en")),
+  );
 }
 
 /** The school a student's report card belongs to. */

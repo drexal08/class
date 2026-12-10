@@ -27,6 +27,7 @@ export async function getCohortRoster(cohortId: string) {
         orderBy: { user: { displayName: "asc" } },
         select: {
           id: true,
+          userId: true,
           status: true,
           claimedAt: true,
           lastSignInAt: true,
@@ -49,6 +50,37 @@ export async function getCohortRoster(cohortId: string) {
       },
     },
   });
+}
+
+/** One stream class of a cohort and the students enrolled in it. */
+export type CohortStream = {
+  id: string;
+  name: string;
+  combination: { name: string } | null;
+  enrollments: Array<{ userId: string }>;
+};
+
+/**
+ * The streams of a cohort, each with the students enrolled in its stream class.
+ *
+ * A student's stream is the class they belong to inside the year group, so the
+ * stream classes identify the groups the roster folds into on the cohort page.
+ */
+export async function getCohortStreams(cohortId: string): Promise<CohortStream[]> {
+  await requireCohortAccess(cohortId);
+  return prisma.course.findMany({
+    where: { cohortId, kind: "STREAM" },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      combination: { select: { name: true } },
+      enrollments: {
+        where: { role: "STUDENT", active: true },
+        select: { userId: true },
+      },
+    },
+  }) as Promise<CohortStream[]>;
 }
 
 function csvCell(value: unknown): string {
