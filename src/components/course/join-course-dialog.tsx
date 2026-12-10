@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { UserPlus } from "lucide-react";
 
 import { FormError } from "@/components/shared/form-error";
@@ -21,10 +22,15 @@ import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
 
 export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     joinCourseAction,
     EMPTY_ACTION_STATE,
   );
+
+  // School codes join a staff team, not a class; steer people to the right form
+  // before they submit and get a rejection.
+  const looksLikeSchoolCode = code.startsWith("SCH-");
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -53,9 +59,10 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
             <Input
               id="code"
               name="code"
+              value={code}
+              onChange={(event) => setCode(event.target.value.toUpperCase())}
               required
-              maxLength={7}
-              minLength={7}
+              maxLength={20}
               autoFocus
               autoCapitalize="characters"
               autoComplete="off"
@@ -63,9 +70,21 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
               placeholder="ABC1234"
               className="text-center font-mono text-lg tracking-[0.3em] uppercase"
             />
-            <p className="text-xs text-muted-foreground">
-              Seven letters and numbers, no spaces.
-            </p>
+            {looksLikeSchoolCode ? (
+              <p className="text-xs text-warning">
+                That looks like a school code. School codes add you to a staff
+                team — use the{" "}
+                <Link href="/join-school" className="underline underline-offset-2">
+                  join a school
+                </Link>{" "}
+                form instead.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Seven letters and numbers, no spaces. School codes start with
+                SCH-.
+              </p>
+            )}
           </div>
 
           <DialogFooter>

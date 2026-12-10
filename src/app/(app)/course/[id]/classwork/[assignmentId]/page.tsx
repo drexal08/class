@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, PencilLine, SquareCheckBig } from "lucide-react";
+import { ChevronLeft, ChevronRight, PencilLine, SquareCheckBig } from "lucide-react";
 
 import { AttachmentList } from "@/components/shared/attachment-list";
 import { FileUploader } from "@/components/shared/file-uploader";
@@ -13,7 +13,11 @@ import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { getCurrentUser } from "@/lib/auth/session";
 import { ensureOwnSubmissionAction } from "@/lib/actions/submission-actions";
-import { getAssignment, getOwnSubmission } from "@/lib/data/classwork";
+import {
+  getAssignment,
+  getOwnSubmission,
+  listAssignments,
+} from "@/lib/data/classwork";
 import { getCourseForUser } from "@/lib/data/courses";
 import {
   listAssignmentComments,
@@ -22,7 +26,7 @@ import {
 import { listSubmissionsForGrading } from "@/lib/data/grading";
 import { isStorageConfigured } from "@/lib/env";
 import { ASSIGNMENT_LABELS } from "@/lib/types";
-import { formatDueDate } from "@/lib/utils";
+import { formatDueCountdown, formatDueDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -70,11 +74,18 @@ export default async function AssignmentPage({
     await ensureOwnSubmissionAction(id, assignmentId).catch(() => undefined);
   }
 
-  const [comments, submission, grading] = await Promise.all([
+  const [comments, submission, grading, siblings] = await Promise.all([
     listAssignmentComments(id, assignmentId),
     isTeacher ? Promise.resolve(null) : getOwnSubmission(id, assignmentId),
     isTeacher ? listSubmissionsForGrading(id, assignmentId) : Promise.resolve(null),
+    listAssignments(id),
   ]);
+
+  const index = siblings.findIndex((item) => item.id === assignmentId);
+  const prev = index > 0 ? siblings[index - 1] : null;
+  const next =
+    index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
+  const dueCountdown = formatDueCountdown(assignment.dueDate);
 
   const privateComments = submission
     ? await listPrivateComments(submission.id)
@@ -98,6 +109,13 @@ export default async function AssignmentPage({
               {gradeable && !assignment.acceptingSubmissions && (
                 <Badge variant="outline">Closed for submissions</Badge>
               )}
+              {gradeable && assignment.acceptingSubmissions && (
+                <Badge variant="outline">
+                  {assignment.allowLateSubmissions
+                    ? "Late submissions accepted"
+                    : "No late submissions"}
+                </Badge>
+              )}
             </div>
 
             <h2 className="mt-3 text-xl font-semibold tracking-tight">
@@ -107,6 +125,7 @@ export default async function AssignmentPage({
             <p className="mt-2 text-sm text-muted-foreground">
               {gradeable && `${assignment.maxPoints} points · `}
               {formatDueDate(assignment.dueDate)}
+              {dueCountdown && ` · ${dueCountdown}`}
               {assignment.topic && ` · ${assignment.topic.name}`}
             </p>
 
@@ -185,6 +204,41 @@ export default async function AssignmentPage({
               emptyLabel="No class comments yet."
             />
           </Card>
+
+          {(prev || next) && (
+            <div className="flex items-center gap-3">
+              {prev && (
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="sm"
+                  className="min-w-0"
+                >
+                  <Link href={`/course/${id}/classwork/${prev.id}`}>
+                    <ChevronLeft />
+                    <span className="truncate max-w-[12rem]">
+                      {prev.title}
+                    </span>
+                  </Link>
+                </Button>
+              )}
+              {next && (
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto min-w-0"
+                >
+                  <Link href={`/course/${id}/classwork/${next.id}`}>
+                    <span className="truncate max-w-[12rem]">
+                      {next.title}
+                    </span>
+                    <ChevronRight />
+                  </Link>
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         <aside className="space-y-4">
@@ -231,6 +285,7 @@ export default async function AssignmentPage({
               uploadsEnabled={isStorageConfigured()}
               locked={course.archived}
               acceptingSubmissions={assignment.acceptingSubmissions}
+              rubric={assignment.rubric}
             />
           ) : (
             <Card className="p-5">

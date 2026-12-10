@@ -36,6 +36,7 @@ type Submission = {
   content: string | null;
   submittedAt: Date | null;
   attachments: AttachmentSummary[];
+  rubricScores: { criterionId: string; points: number }[];
 };
 
 export function SubmitWorkPanel({
@@ -48,6 +49,7 @@ export function SubmitWorkPanel({
   uploadsEnabled,
   locked,
   acceptingSubmissions,
+  rubric,
 }: {
   courseId: string;
   assignmentId: string;
@@ -58,6 +60,7 @@ export function SubmitWorkPanel({
   uploadsEnabled: boolean;
   locked: boolean;
   acceptingSubmissions: boolean;
+  rubric?: { id: string; title: string; points: number }[];
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     submitWorkAction,
@@ -70,6 +73,13 @@ export function SubmitWorkPanel({
   // Once a teacher has graded or returned work, it can no longer be recalled.
   const canUnsubmit =
     (status === "SUBMITTED" || status === "LATE") && acceptingSubmissions;
+
+  const scoreByCriterion = new Map(
+    (submission?.rubricScores ?? []).map((score) => [
+      score.criterionId,
+      score.points,
+    ]),
+  );
 
   return (
     <Card className="p-5">
@@ -148,6 +158,37 @@ export function SubmitWorkPanel({
               </div>
             </>
           )}
+
+          {status === "RETURNED" &&
+            rubric &&
+            rubric.length > 0 &&
+            submission &&
+            submission.rubricScores.length > 0 && (
+              <>
+                <Separator />
+                <div>
+                  <h4 className="text-sm font-semibold tracking-tight">
+                    Rubric
+                  </h4>
+                  <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+                    {rubric.map((criterion) => (
+                      <li
+                        key={criterion.id}
+                        className="flex items-center justify-between gap-4 px-3 py-2.5 text-sm"
+                      >
+                        <span className="min-w-0 truncate">
+                          {criterion.title}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          {scoreByCriterion.get(criterion.id) ?? 0}/
+                          {criterion.points}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
 
           {canUnsubmit && !locked && (
             <Button

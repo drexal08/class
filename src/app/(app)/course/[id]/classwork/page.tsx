@@ -2,10 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ClipboardList } from "lucide-react";
 
-import {
-  ClassworkGroup,
-  ClassworkList,
-} from "@/components/classwork/classwork-list";
+import { ClassworkBrowser } from "@/components/classwork/classwork-browser";
 import { CreateAssignmentDialog } from "@/components/classwork/create-assignment-dialog";
 import { CreateTopicForm } from "@/components/classwork/create-topic-form";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -32,14 +29,6 @@ export default async function ClassworkPage({
     prisma.enrollment.count({ where: { courseId: id, role: "STUDENT" } }),
   ]);
 
-  const ungrouped = items.filter((item) => !item.topicId);
-  const byTopic = topics
-    .map((topic) => ({
-      topic,
-      items: items.filter((item) => item.topicId === topic.id),
-    }))
-    .filter((group) => group.items.length > 0);
-
   return (
     <div className="container-feed py-6">
       {course.canManage && !course.archived && (
@@ -60,29 +49,13 @@ export default async function ClassworkPage({
           }
         />
       ) : (
-        <div className="space-y-6">
-          {ungrouped.length > 0 && (
-            <ClassworkGroup>
-              <ClassworkList
-                items={ungrouped}
-                courseId={course.id}
-                isTeacher={course.isTeacher}
-                totalStudents={totalStudents}
-              />
-            </ClassworkGroup>
-          )}
-
-          {byTopic.map((group) => (
-            <ClassworkGroup key={group.topic.id} title={group.topic.name}>
-              <ClassworkList
-                items={group.items}
-                courseId={course.id}
-                isTeacher={course.isTeacher}
-                totalStudents={totalStudents}
-              />
-            </ClassworkGroup>
-          ))}
-        </div>
+        <ClassworkBrowser
+          items={items}
+          topics={topics}
+          courseId={course.id}
+          isTeacher={course.isTeacher}
+          totalStudents={totalStudents}
+        />
       )}
     </div>
   );

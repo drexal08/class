@@ -18,13 +18,21 @@ import {
   getTodaySchedule,
   schoolTimeZone,
 } from "@/lib/data/school";
+import { getStudentTodo } from "@/lib/data/todo";
 import { minutesSinceMidnight } from "@/lib/school/schedule";
-import { cn, displayNameOf } from "@/lib/utils";
+import { cn, displayNameOf, formatDueCountdown } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Classes" };
 
 // Reads cookies and per-user data, so it must never be prerendered.
 export const dynamic = "force-dynamic";
+
+type TodoItem = {
+  id: string;
+  title: string;
+  dueDate: Date | null;
+  course: { id: string; name: string; accent: string };
+};
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
@@ -35,12 +43,42 @@ export default async function DashboardPage() {
 
   const courses = await listUserCourses();
 
-  const [today, overview, school] = await Promise.all([
+  const [today, overview, school, todo] = await Promise.all([
     getTodaySchedule(),
     user?.role === "STUDENT" ? getStudentTermOverview() : Promise.resolve(null),
     user?.role === "TEACHER" ? getSchoolPanel() : Promise.resolve(null),
+    user?.role === "STUDENT" ? getStudentTodo() : Promise.resolve(null),
   ]);
   const minutesNow = minutesSinceMidnight(new Date(), schoolTimeZone());
+
+  // Roll the cross-class work list up per class so each card can say what is
+  // still outstanding and how much is finished, and keep the nearest deadlines
+  // for the "Due soon" panel.
+  const todoAssigned: TodoItem[] = todo ? todo.assigned : [];
+  const todoMissing: TodoItem[] = todo ? todo.missing : [];
+  const todoDone: TodoItem[] = todo ? todo.done : [];
+
+  const workByCourse = new Map<
+    string,
+    { todo: number; missing: number; done: number }
+  >();
+  const entryFor = (courseId: string) => {
+    const existing = workByCourse.get(courseId);
+    if (existing) return existing;
+    const created = { todo: 0, missing: 0, done: 0 };
+    workByCourse.set(courseId, created);
+    return created;
+  };
+  for (const item of [...todoAssigned, ...todoMissing]) {
+    entryFor(item.course.id).todo += 1;
+  }
+  for (const item of todoMissing) {
+    entryFor(item.course.id).missing += 1;
+  }
+  for (const item of todoDone) {
+    entryFor(item.course.id).done += 1;
+  }
+  const upcoming = todoAssigned.filter((item) => item.dueDate).slice(0, 5);
 
   // Creating classes is a teacher thing. Administrators keep their own role
   // in the LMS, so the button follows the role and not the admin flag.
@@ -81,6 +119,36 @@ export default async function DashboardPage() {
             <TodayStrip slots={today} minutesNow={minutesNow} />
           </div>
         </section>
+
+        {upcoming.length > 0 && (
+          <section>
+            <h2 className="micro-label">Due soon</h2>
+            <Card className="mt-3 p-5">
+              <ul className="divide-y divide-border">
+                {upcoming.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      href={`/course/${item.course.id}/classwork/${item.id}`}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">
+                          {item.title}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {item.course.name}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {formatDueCountdown(item.dueDate)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </section>
+        )}
 
         {school && <SchoolPanelCard panel={school} />}
 
@@ -142,10 +210,18 @@ export default async function DashboardPage() {
       ) : (
         <div className="mt-8 space-y-10">
           {teaching.length > 0 && (
-            <CourseSection title="Teaching" courses={teaching} />
+            <CourseSection
+              title="Teaching"
+              courses={teaching}
+              workByCourse={workByCourse}
+            />
           )}
           {enrolled.length > 0 && (
-            <CourseSection title="Enrolled" courses={enrolled} />
+            <CourseSection
+              title="Enrolled"
+              courses={enrolled}
+              workByCourse={workByCourse}
+            />
           )}
         </div>
       )}
@@ -256,17 +332,33 @@ function SchoolPanel({
 function CourseSection({
   title,
   courses,
+  workByCourse,
 }: {
   title: string;
   courses: Awaited<ReturnType<typeof listUserCourses>>;
+  workByCourse: Map<string, { todo: number; missing: number; done: number }>;
 }) {
+  // Classes needing attention float to the top: most missing work first, then
+  // most outstanding. Equal candidates keep the server order (sort is stable).
+  const ordered = [...courses].sort((a, b) => {
+    const left = workByCourse.get(a.id);
+    const right = workByCourse.get(b.id);
+    const score = (work?: { todo: number; missing: number }) =>
+      (work?.missing ?? 0) * 1000 + (work?.todo ?? 0);
+    return score(right) - score(left);
+  });
+
   return (
     <section>
       <h2 className="micro-label">{title}</h2>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {courses.map((course) => (
+        {ordered.map((course) => (
           <li key={course.id}>
-            <CourseCard course={course} role={course.enrollmentRole} />
+            <CourseCard
+              course={course}
+              role={course.enrollmentRole}
+              work={workByCourse.get(course.id)}
+            />
           </li>
         ))}
       </ul>

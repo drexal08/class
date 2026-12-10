@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ReportCommentForm } from "@/components/school/report-comment-form";
+import { ReportExportButton } from "@/components/school/report-export-button";
 import { TermEmptyState } from "@/components/school/term-empty-state";
 import { TermSelector } from "@/components/school/term-selector";
 import { Card } from "@/components/ui/card";
@@ -35,14 +36,34 @@ export default async function CourseReportsPage({
     <div className="container-feed space-y-5 py-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-xl font-semibold tracking-tight">Reports</h2>
-        {reports.classAverage !== null && (
-          <p className="text-sm text-muted-foreground">
-            Class average{" "}
-            <span className="font-medium text-foreground tabular-nums">
-              {reports.classAverage}%
-            </span>
-          </p>
-        )}
+        <div className="flex items-center gap-3">
+          {reports.classAverage !== null && (
+            <p className="text-sm text-muted-foreground">
+              Class average{" "}
+              <span className="font-medium text-foreground tabular-nums">
+                {reports.classAverage}%
+              </span>
+            </p>
+          )}
+          {reports.term !== null && reports.rows.length > 0 && (
+            <ReportExportButton
+              courseName={course.name}
+              termName={reports.term.name}
+              rows={reports.rows.map((row) => ({
+                name: displayNameOf(row.student),
+                email: row.student.email,
+                average: row.result.average,
+                attendanceRate: row.attendanceRate,
+                present: row.attendance.attended,
+                counted: row.attendance.counted,
+                excused: row.attendance.excused,
+                markedItems: row.result.markedItems,
+                totalItems: row.result.totalItems,
+                comment: row.comment,
+              }))}
+            />
+          )}
+        </div>
       </div>
 
       <TermSelector

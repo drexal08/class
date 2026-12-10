@@ -7,6 +7,7 @@ import {
   ListChecks,
 } from "lucide-react";
 
+import { ClassworkItemMenu } from "@/components/classwork/classwork-item-menu";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import type { ClassworkItem } from "@/lib/data/classwork";
@@ -42,10 +43,13 @@ export function ClassworkList({
           (!item.mySubmission || item.mySubmission.status === "ASSIGNED");
 
         return (
-          <li key={item.id}>
+          <li key={item.id} className="relative">
             <Link
               href={`/course/${courseId}/classwork/${item.id}`}
-              className="flex items-start gap-3 px-5 py-4 transition-colors hover:bg-secondary/50"
+              className={cn(
+                "flex items-start gap-3 py-4 pl-5 transition-colors hover:bg-secondary/50",
+                isTeacher ? "pr-12" : "pr-5",
+              )}
             >
               <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary">
                 <Icon
@@ -102,6 +106,16 @@ export function ClassworkList({
                 ) : null}
               </div>
             </Link>
+
+            {isTeacher && (
+              <div className="absolute right-3 top-3 z-10">
+                <ClassworkItemMenu
+                  courseId={courseId}
+                  assignmentId={item.id}
+                  title={item.title}
+                />
+              </div>
+            )}
           </li>
         );
       })}

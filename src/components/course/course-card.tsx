@@ -19,13 +19,15 @@ type CourseCardProps = {
     _count?: { enrollments: number; assignments: number };
   };
   role: "TEACHER" | "STUDENT";
+  /** A student's outstanding and finished work; omitted for teachers. */
+  work?: { todo: number; missing: number; done: number };
 };
 
 /**
  * The course accent appears only as a thin left rule — never as a filled
  * header. Colour identifies the class without competing with its content.
  */
-export function CourseCard({ course, role }: CourseCardProps) {
+export function CourseCard({ course, role, work }: CourseCardProps) {
   const accent = accentClasses(course.accent);
 
   return (
@@ -74,6 +76,24 @@ export function CourseCard({ course, role }: CourseCardProps) {
               {course._count.assignments}
               <span className="sr-only">items of classwork</span>
             </span>
+          </div>
+        )}
+
+        {work && (work.todo > 0 || work.missing > 0 || work.done > 0) && (
+          <div className="mt-3 space-y-2">
+            {(work.todo > 0 || work.missing > 0) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {work.missing > 0 && (
+                  <Badge variant="danger">{work.missing} missing</Badge>
+                )}
+                {work.todo > 0 && (
+                  <Badge variant="outline">{work.todo} to do</Badge>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {work.done} of {work.todo + work.done} done
+            </p>
           </div>
         )}
 

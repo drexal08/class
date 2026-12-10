@@ -11,7 +11,6 @@ import {
   requireUser,
   runAction,
 } from "@/lib/auth/guards";
-import { requireSchoolAdmin } from "@/lib/sdms/access";
 import { notifyCourse } from "@/lib/notify";
 import { prisma } from "@/lib/prisma";
 import { courseChannel, publish } from "@/lib/realtime/server";
@@ -237,6 +236,94 @@ export async function setAssignmentPublishedAction(
     await prisma.assignment.updateMany({
       where: { id: assignmentId, courseId },
       data: { published },
+    });
+
+    revalidatePath(`/course/${courseId}/classwork`);
+  });
+}
+
+export async function duplicateAssignmentAction(
+  courseId: string,
+  assignmentId: string,
+): Promise<ActionState> {
+  return runAction(async () => {
+    await requireAssignmentManager(courseId, assignmentId);
+
+    const original = await prisma.assignment.findFirst({
+      where: { id: assignmentId, courseId },
+      select: {
+        title: true,
+        description: true,
+        type: true,
+        maxPoints: true,
+        dueDate: true,
+        topicId: true,
+        acceptingSubmissions: true,
+        allowLateSubmissions: true,
+        rubric: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            points: true,
+            sortOrder: true,
+          },
+        },
+      },
+    });
+    if (!original) return { error: "That assignment no longer exists" };
+
+    await prisma.$transaction(
+      async (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => {
+        await tx.assignment.create({
+          data: {
+            courseId,
+            topicId: original.topicId,
+            title: `${original.title} (copy)`,
+            description: original.description,
+            type: original.type,
+            maxPoints: original.maxPoints,
+            dueDate: original.dueDate,
+            // A copy starts as a draft so students never see it unwittingly.
+            published: false,
+            acceptingSubmissions: original.acceptingSubmissions,
+            allowLateSubmissions: original.allowLateSubmissions,
+            rubric: {
+              create: original.rubric.map(
+                (
+                  criterion: {
+                    title: string;
+                    description: string | null;
+                    points: number;
+                  },
+                  index: number,
+                ) => ({
+                  title: criterion.title,
+                  description: criterion.description,
+                  points: criterion.points,
+                  sortOrder: index,
+                }),
+              ),
+            },
+          },
+        });
+      },
+    );
+
+    revalidatePath(`/course/${courseId}/classwork`);
+  });
+}
+
+export async function publishDraftsAction(
+  courseId: string,
+): Promise<ActionState> {
+  return runAction(async () => {
+    await requireActiveCourseManager(courseId);
+
+    await prisma.assignment.updateMany({
+      where: { courseId, published: false },
+      data: { published: true },
     });
 
     revalidatePath(`/course/${courseId}/classwork`);

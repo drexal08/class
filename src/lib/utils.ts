@@ -109,6 +109,36 @@ export function formatDueDate(dueDate: Date | string | null | undefined): string
   })}`;
 }
 
+/** "Due today" / "Due in 3 days" / "Overdue by 2 days" in whole calendar days. */
+export function formatDueCountdown(
+  dueDate: Date | string | null | undefined,
+): string {
+  if (!dueDate) return "";
+
+  const due = new Date(dueDate);
+  const startOfDue = new Date(
+    due.getFullYear(),
+    due.getMonth(),
+    due.getDate(),
+  ).getTime();
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+
+  const days = Math.round((startOfDue - startOfToday) / 86400000);
+
+  if (days < 0) {
+    const count = Math.abs(days);
+    return `Overdue by ${count} ${count === 1 ? "day" : "days"}`;
+  }
+  if (days === 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  return `Due in ${days} days`;
+}
+
 export function formatFileSize(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return "";
   const units = ["B", "KB", "MB", "GB"];
