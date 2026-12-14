@@ -15,9 +15,8 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { listUserCourses } from "@/lib/data/courses";
 import { getSchoolPanel, type SchoolPanel } from "@/lib/data/school-admin";
 import {
-  getNextClass,
+  getScheduleOverview,
   getStudentTermOverview,
-  getTodaySchedule,
   schoolTimeZone,
 } from "@/lib/data/school";
 import {
@@ -56,10 +55,10 @@ export default async function DashboardPage() {
     .filter((course) => course.enrollmentRole === "STUDENT")
     .map((course) => course.id);
 
-  const [today, next, overview, school, studentQueue, teacherQueue, workByCourse] =
+  const [schedule, overview, school, studentQueue, teacherQueue, workByCourse] =
     await Promise.all([
-      getTodaySchedule(),
-      getNextClass(),
+      // Today's lessons and the next class come from one timetable read.
+      getScheduleOverview(),
       user?.role === "STUDENT" ? getStudentTermOverview() : Promise.resolve(null),
       user?.role === "TEACHER" ? getSchoolPanel() : Promise.resolve(null),
       user?.role === "STUDENT" ? getStudentDashboardQueue() : Promise.resolve(null),
@@ -70,6 +69,8 @@ export default async function DashboardPage() {
         ? getStudentWorkByCourse(enrolledCourseIds)
         : Promise.resolve(new Map()),
     ]);
+  const today = schedule.today;
+  const next = schedule.next;
   const minutesNow = minutesSinceMidnight(new Date(), schoolTimeZone());
 
   const todoMissing: TodoItem[] = studentQueue?.missing ?? [];
@@ -317,7 +318,7 @@ function StudentWorkPanel({
 function NextClassPanel({
   next,
 }: {
-  next: Awaited<ReturnType<typeof getNextClass>>;
+  next: Awaited<ReturnType<typeof getScheduleOverview>>["next"];
 }) {
   if (!next) {
     return (
