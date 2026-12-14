@@ -232,3 +232,73 @@ export function minutesSinceMidnight(
 
   return read("hour") * 60 + read("minute");
 }
+
+/**
+ * The next class on the timetable, and when it starts.
+ *
+ * A weekly timetable has no dates, so "next" is worked out by walking
+ * forward through the week: today's remaining lessons first, then the next
+ * day that has any, wrapping around after Sunday. A lesson that is under way
+ * counts as next — the teacher still has to walk to it — but one that has
+ * already finished does not.
+ *
+ * The clock is the school's, not the viewer's, so the answer is the same for
+ * everyone looking at the same school.
+ */
+export function nextClass<
+  T extends { weekday: number; startsAt: string; endsAt?: string | null },
+>(
+  slots: T[],
+  now: Date,
+  timeZone = DEFAULT_SCHOOL_TIMEZONE,
+): { slot: T; inDays: number; inMinutes: number; weekday: number } | null {
+  if (slots.length === 0) return null;
+
+  const weekday = todayWeekday(now, timeZone);
+  const minutesNow = minutesSinceMidnight(now, timeZone);
+
+  let best: { slot: T; inDays: number; inMinutes: number; weekday: number } | null =
+    null;
+
+  for (const slot of slots) {
+    const start = timeToMinutes(slot.startsAt);
+    if (start === null) continue;
+
+    // How many days from today this slot sits, wrapping after Sunday.
+    const rawDays = (slot.weekday - weekday + 7) % 7;
+    let days = rawDays;
+
+    if (rawDays === 0) {
+      // A lesson that has started is still next while it is running.
+      const end = slot.endsAt ? timeToMinutes(slot.endsAt) : null;
+      const finished = end !== null ? minutesNow >= end : start <= minutesNow;
+      // A lesson that is over does not count; the week wraps instead.
+      if (finished) days = 7;
+    }
+
+    const minutes = days * 24 * 60 + start - minutesNow;
+
+    if (!best || minutes < best.inMinutes) {
+      best = { slot, inDays: days, inMinutes: minutes, weekday: slot.weekday };
+    }
+  }
+
+  return best;
+}
+
+/** "in 20 minutes", "in 2 hours", "tomorrow", "on Wednesday". */
+export function describeNextClass(
+  inDays: number,
+  inMinutes: number,
+  weekday: number,
+): string {
+  if (inMinutes <= 0) return "now";
+  if (inDays === 0) {
+    if (inMinutes < 60) return `in ${inMinutes} min`;
+    const hours = Math.round(inMinutes / 60);
+    return `in ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+  if (inDays === 1) return "tomorrow";
+  if (inDays < 7) return `on ${WEEKDAY_LABELS[weekday] ?? "another day"}`;
+  return `in ${inDays} days`;
+}

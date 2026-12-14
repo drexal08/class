@@ -64,7 +64,12 @@ export function CourseCard({ course, role, work }: CourseCardProps) {
           {displayNameOf(course.teacher)}
         </p>
 
-        {course._count && (
+        {/*
+          The number of people in the class is a teacher's business — it says
+          how many students to expect. For a student it says nothing they can
+          act on, so the card carries the work waiting instead.
+        */}
+        {course._count && role !== "STUDENT" && (
           <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <Users className="size-3.5" strokeWidth={1.75} aria-hidden />

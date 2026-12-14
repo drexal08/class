@@ -294,7 +294,8 @@ export async function getStudentWorkByCourse(
   return summary;
 }
 
-/** Dated assignments for the classes a student studies or a teacher owns. */export async function getCalendarItems(): Promise<{
+/** Dated assignments for the classes a student studies or a teacher owns. */
+export async function getCalendarItems(): Promise<{
   viewer: "TEACHER" | "STUDENT";
   items: Array<{
     id: string;
