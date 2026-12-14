@@ -125,7 +125,7 @@ export default function LandingPage() {
                   </div>
 
                   <p className="mt-6 text-sm text-muted-foreground">
-                    Free to use · Students join with a seven-character code ·
+                    Free to use · Students join with a class code ·
                     No invitation list to chase
                   </p>
                 </div>

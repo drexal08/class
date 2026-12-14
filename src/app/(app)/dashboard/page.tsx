@@ -191,7 +191,7 @@ export default async function DashboardPage() {
           description={
             canCreate
               ? "Create your first class, or join one with a code from another teacher."
-              : "Ask your teacher for the seven-character class code, then join to see your work."
+              : "Ask your teacher for the class code, then join to see your work."
           }
           action={
             <div className="flex items-center gap-2">

@@ -11,6 +11,7 @@ import {
   runAction,
 } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
+import { classifyJoinCode } from "@/lib/sdms/codes";
 import type { ActionState } from "@/lib/types";
 import { generateJoinCode, randomAccent } from "@/lib/utils";
 import {
@@ -132,41 +133,39 @@ export async function joinCourseAction(
 
     const normalizedCode = parsed.data.code;
 
-    // Resolve code type
-    let courseId: string | null = null;
-    let role: "TEACHER" | "STUDENT" = "STUDENT";
-
-    if (normalizedCode.startsWith("SCH-")) {
-      // School code - should be handled by join-school page, not here
+    // Only school codes are reserved. Every other code is looked up against
+    // `Course.code`, whatever format it was minted in: a legacy seven-character
+    // code or the CL-/ST-/HR- code the SDMS import and code rotation issue.
+    const target = classifyJoinCode(normalizedCode);
+    if (target === "school") {
       return { error: "School codes are used to join a school staff team, not a class. Go to /join-school." };
-    } else if (normalizedCode.startsWith("CLS-")) {
-      // Cohort/course code
-      const course = await prisma.course.findUnique({
-        where: { code: normalizedCode },
-        select: { id: true, archived: true, teacherId: true },
-      });
-      if (!course) return { error: "No class found with that code" };
-      if (course.archived) return { error: "That class has been archived" };
-      courseId = course.id;
-      role = course.teacherId === user.id ? "TEACHER" : "STUDENT";
-    } else if (/^[A-Z0-9]{7}$/.test(normalizedCode)) {
-      // Legacy 7-character course code
-      const course = await prisma.course.findUnique({
-        where: { code: normalizedCode },
-        select: { id: true, archived: true, teacherId: true },
-      });
-      if (!course) return { error: "No class found with that code" };
-      if (course.archived) return { error: "That class has been archived" };
-      courseId = course.id;
-      role = course.teacherId === user.id ? "TEACHER" : "STUDENT";
-    } else {
+    }
+    if (target !== "course") {
       return { error: "Invalid code format" };
     }
+
+    const course = await prisma.course.findUnique({
+      where: { code: normalizedCode },
+      select: {
+        id: true,
+        archived: true,
+        teacherId: true,
+        school: { select: { disabledAt: true } },
+      },
+    });
+    if (!course || course.school?.disabledAt) {
+      return { error: "No class found with that code" };
+    }
+    if (course.archived) return { error: "That class has been archived" };
+
+    const courseId = course.id;
+    const role: "TEACHER" | "STUDENT" =
+      course.teacherId === user.id ? "TEACHER" : "STUDENT";
 
     try {
       await prisma.enrollment.create({
         data: {
-          courseId: courseId!,
+          courseId,
           userId: user.id,
           role,
         },

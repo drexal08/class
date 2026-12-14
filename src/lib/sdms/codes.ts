@@ -27,3 +27,21 @@ export function generateCourseCode(kind: "HOMEROOM" | "SUBJECT" | "STREAM"): str
   }
   return `${prefix}${body}`;
 }
+
+export type JoinCodeTarget = "school" | "course";
+
+/**
+ * Which resolver a join code belongs to.
+ *
+ * School codes are the only reserved prefix. Every other code is looked up
+ * against `Course.code`, which has had more than one shape: legacy
+ * seven-character codes and the `CL-`/`ST-`/`HR-` codes minted by the SDMS
+ * import and by code rotation. Deciding here — instead of listing accepted
+ * prefixes — is what stops the join form rejecting a code the app itself
+ * issued.
+ */
+export function classifyJoinCode(value: unknown): JoinCodeTarget | null {
+  const code = normalizeJoinCode(value);
+  if (!code) return null;
+  return code.startsWith("SCH-") ? "school" : "course";
+}

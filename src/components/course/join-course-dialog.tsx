@@ -47,7 +47,8 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
         <DialogHeader>
           <DialogTitle>Join a class</DialogTitle>
           <DialogDescription>
-            Ask your teacher for the seven-character class code.
+            Enter the class code your teacher shared. It usually starts with
+            CL-, ST- or HR-.
           </DialogDescription>
         </DialogHeader>
 
@@ -67,8 +68,8 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}
-              placeholder="ABC1234"
-              className="text-center font-mono text-lg tracking-[0.3em] uppercase"
+              placeholder="CL-ABCDEFGH"
+              className="text-center font-mono text-lg tracking-[0.2em] uppercase"
             />
             {looksLikeSchoolCode ? (
               <p className="text-xs text-warning">
@@ -81,8 +82,8 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Seven letters and numbers, no spaces. School codes start with
-                SCH-.
+                Paste it exactly as your teacher shared it. School codes start
+                with SCH-.
               </p>
             )}
           </div>

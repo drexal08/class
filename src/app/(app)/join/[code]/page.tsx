@@ -32,7 +32,7 @@ export default async function JoinPage({
           as="h1"
           icon={SearchX}
           title="No class with that code"
-          description="Check the code with your teacher — it is seven letters and numbers."
+          description="Check the code with your teacher and try again. It usually starts with CL-, ST- or HR-."
           action={
             <Button asChild variant="outline">
               <Link href="/dashboard">Back to classes</Link>

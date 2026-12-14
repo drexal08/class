@@ -12,7 +12,7 @@ export const featureHighlights = [
     icon: "grid",
     title: "Classes and rosters",
     description:
-      "Spin up a class in seconds and share a seven-character code. Students join instantly — no invitations to chase.",
+      "Spin up a class in seconds and share the class code. Students join instantly — no invitations to chase.",
   },
   {
     icon: "messages",
@@ -78,7 +78,7 @@ export const teacherWorkflow = [
   {
     title: "Create the class",
     description:
-      "Name it, describe it, and share the seven-character code. Students join from any device.",
+      "Name it, describe it, and share the class code. Students join from any device.",
   },
   {
     title: "Set the work",
@@ -97,7 +97,7 @@ export const studentWorkflow = [
   {
     title: "Join with the code",
     description:
-      "Enter the seven-character code and you are in the class. There is no invitation to wait for.",
+      "Enter the class code and you are in the class. There is no invitation to wait for.",
   },
   {
     title: "See what is due",
