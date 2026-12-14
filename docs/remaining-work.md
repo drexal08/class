@@ -15,17 +15,30 @@ item closes.
   commits this note previously listed (`1594445`, `a918d9c`, `fd33682`,
   `aa10ae1`, `fa3963a`); the current head is whatever `git log` says.
 - The four gates pass on the current tree: `npm run typecheck`,
-  `npm run lint`, `npm run test` (**231 tests in 58 suites**) and
+  `npm run lint`, `npm run test` (**257 tests in 63 suites**) and
   `npm run build`. The build reports only unset optional integration variables
   (Firebase, Pusher, site URL) and a Node deprecation notice.
 - CI now runs those four on every push and pull request
   (`.github/workflows/ci.yml`), so "does it pass?" is answered by the CI run
   rather than by whoever remembers to run it.
-- End-to-end browser and print checks remain with the project owner. That is
-  the bulk of what is left.
+- The **dashboard** has had a signed-in browser pass (2026-12-14) for a student
+  and a teacher, with zero console errors: the student's work panel and
+  enrolled classes, and the teacher's next class, review queue, timetable and
+  teaching list. The rest of the product still needs its pass — that is the
+  bulk of what is left.
 
 ## Finished and verified
 
+- **Dashboard**: `/dashboard` is the signed-in access hub. A student leads
+  with their outstanding work and each row links into the task; a teacher
+  leads with the next class on their timetable — where to be and when — then
+  the work waiting to be marked. Each student's class card carries the work
+  waiting in that class rather than a headcount. The navigation carries the
+  hierarchy (Classes and To-do full weight and named on a phone; the
+  look-up pages quieter) instead of a second rail repeating it. The queues
+  are bounded and counted on the server, and the next-class maths is pure and
+  tested in `src/lib/school/schedule.ts`. Checked in a browser signed in as
+  a student and as a teacher.
 - **Report cards**: template + publish switch in school settings, `/reports`,
   `/reports/[termId]`, `/course/[id]/reports`, bridge preview at
   `/bridge/report-card`, bulk print. Whole-number marks.

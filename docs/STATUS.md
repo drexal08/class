@@ -171,6 +171,11 @@ the current database has a teacher (`cla@gmail.com`) and a claimed student
 timetable was exercised by inserting a `CourseSchedule` row and removing it
 again afterwards; the database was left with zero schedule rows, as found.
 
+Two things to know before signing in as a student: an imported student with an
+unclaimed `CohortMember` row is sent to `/welcome` first, which is the
+intended flow, not a fault. And the dev sign-in does not bypass Firebase, so
+a student whose `authKind` is `CODE` still needs the identity step.
+
 **Still missing.** The rest of the product has not had the same pass: school
 settings → report-card template → publish; `/reports`; print preview;
 promotion; import; account merge. Those still need the walk described below.
