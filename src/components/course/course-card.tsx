@@ -91,9 +91,16 @@ export function CourseCard({ course, role, work }: CourseCardProps) {
                 )}
               </div>
             )}
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {work.done} of {work.todo + work.done} done
-            </p>
+            {/*
+              The finished count is only known where the card is rendered
+              with the whole picture. A dashboard card that knows the waiting
+              work must not claim that nothing is done.
+            */}
+            {work.done > 0 ? (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {work.done} of {work.todo + work.done} done
+              </p>
+            ) : null}
           </div>
         )}
 
