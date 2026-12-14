@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { reportStreamLabel } from "@/lib/school/report-streams";
 import { requireCohortManager } from "@/lib/sdms/access";
 
 export const runtime = "nodejs";
@@ -60,7 +61,13 @@ export async function GET(_request: Request, context: RouteContext) {
   const streamByUserId = new Map<string, string>();
   for (const enrollment of streamEnrollments) {
     const combination = enrollment.course.combination;
-    if (combination) streamByUserId.set(enrollment.userId, combination.shortName || combination.name);
+    if (combination) {
+      streamByUserId.set(enrollment.userId, reportStreamLabel({
+        id: enrollment.userId,
+        name: combination.name,
+        shortName: combination.shortName,
+      }));
+    }
   }
 
   return NextResponse.json(
