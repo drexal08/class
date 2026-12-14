@@ -75,6 +75,78 @@ export async function getStudentTodo() {
   };
 }
 
+/**
+ * Small, count-backed student work preview for the dashboard.
+ * The full list belongs on /todo; the landing page only needs enough rows to
+ * point the student at their next action.
+ */
+export async function getStudentDashboardQueue(limit = 4) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { missing: [], assigned: [], missingCount: 0, assignedCount: 0 };
+  }
+
+  const now = new Date();
+  const take = Math.max(1, Math.min(limit, 8));
+  const outstandingWhere = {
+    published: true,
+    type: { not: "MATERIAL" as const },
+    course: {
+      archived: false,
+      enrollments: {
+        some: { userId: user.id, role: "STUDENT" as const, active: true },
+      },
+    },
+    OR: [
+      { submissions: { none: { studentId: user.id } } },
+      { submissions: { some: { studentId: user.id, status: "ASSIGNED" as const } } },
+    ],
+  };
+  const missingWhere = {
+    ...outstandingWhere,
+    dueDate: { lt: now },
+  };
+  const assignedWhere = {
+    ...outstandingWhere,
+    OR: [
+      ...outstandingWhere.OR,
+    ],
+    AND: [
+      {
+        OR: [
+          { dueDate: { gte: now } },
+          { dueDate: null },
+        ],
+      },
+    ],
+  };
+  const select = {
+    id: true,
+    title: true,
+    dueDate: true,
+    course: courseSelect,
+  } as const;
+
+  const [missing, assigned, missingCount, assignedCount] = await Promise.all([
+    prisma.assignment.findMany({
+      where: missingWhere,
+      orderBy: [{ dueDate: "desc" }, { createdAt: "desc" }],
+      take,
+      select,
+    }),
+    prisma.assignment.findMany({
+      where: assignedWhere,
+      orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+      take,
+      select,
+    }),
+    prisma.assignment.count({ where: missingWhere }),
+    prisma.assignment.count({ where: assignedWhere }),
+  ]);
+
+  return { missing, assigned, missingCount, assignedCount };
+}
+
 /** Cross-class review queue for a teacher: what is waiting to be marked. */
 export async function getTeacherTodo() {
   const user = await getCurrentUser();
@@ -128,6 +200,48 @@ export async function getTeacherTodo() {
     toReview: items.filter((item: { turnedIn: number; graded: number }) => item.turnedIn > 0),
     graded: items.filter((item: { turnedIn: number; graded: number }) => item.turnedIn === 0 && item.graded > 0),
   };
+}
+
+/** A bounded review queue for the dashboard; the full history stays on /todo. */
+export async function getTeacherDashboardQueue(limit = 4) {
+  const user = await getCurrentUser();
+  if (!user) return [];
+
+  const assignments = (await prisma.assignment.findMany({
+    where: {
+      published: true,
+      type: { not: "MATERIAL" },
+      course: {
+        archived: false,
+        enrollments: { some: { userId: user.id, role: "TEACHER", active: true } },
+      },
+      submissions: { some: { status: { in: ["SUBMITTED", "LATE"] } } },
+    },
+    orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+    take: Math.max(1, Math.min(limit, 8)),
+    select: {
+      id: true,
+      title: true,
+      dueDate: true,
+      course: courseSelect,
+      _count: {
+        select: {
+          submissions: { where: { status: { in: ["SUBMITTED", "LATE"] } } },
+        },
+      },
+    },
+  })) as Array<{
+    id: string;
+    title: string;
+    dueDate: Date | null;
+    course: { id: string; name: string; accent: string };
+    _count: { submissions: number };
+  }>;
+
+  return assignments.map(({ _count, ...assignment }) => ({
+    ...assignment,
+    turnedIn: _count.submissions,
+  }));
 }
 
 /** Dated assignments for the classes a student studies or a teacher owns. */
