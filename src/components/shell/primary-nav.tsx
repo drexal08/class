@@ -18,16 +18,29 @@ import {
 import type { Role } from "@/generated/prisma/client";
 import { cn } from "@/lib/utils";
 
+/**
+ * The destinations everyone has.
+ *
+ * The first two are what a person opens the app for, so they keep their
+ * names on a phone and lead the rail. The rest are quieter: they keep their
+ * place but shrink, so the two that matter are the ones the eye lands on.
+ */
 const LINKS: NavItem[] = [
-  { href: "/dashboard", label: "Classes", icon: LayoutGrid },
-  { href: "/todo", label: "To-do", icon: ListTodo },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/dashboard", label: "Classes", icon: LayoutGrid, keepLabel: true },
+  { href: "/todo", label: "To-do", icon: ListTodo, keepLabel: true },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays, quiet: true },
 ];
 
+/**
+ * A student's own record.
+ *
+ * These are the pages a student opens to look something up rather than to
+ * do something, so they sit after the task entries and carry less weight.
+ */
 const STUDENT_LINKS: NavItem[] = [
-  { href: "/grades", label: "Grades", icon: GraduationCap },
-  { href: "/attendance", label: "Attendance", icon: CalendarCheck },
-  { href: "/reports", label: "Reports", icon: FileText },
+  { href: "/grades", label: "Grades", icon: GraduationCap, quiet: true },
+  { href: "/attendance", label: "Attendance", icon: CalendarCheck, quiet: true },
+  { href: "/reports", label: "Reports", icon: FileText, quiet: true },
 ];
 
 type NavItem = {
@@ -36,13 +49,30 @@ type NavItem = {
   icon: LucideIcon;
   /** Matches the paths that belong to this entry, not only its exact URL. */
   matches?: (pathname: string) => boolean;
+  /**
+   * Whether the label survives on a small screen.
+   *
+   * The destinations a person opens the app for keep their names on a
+   * phone: a row of unlabelled icons asks them to remember what each one
+   * was. The rest stay as icons with an accessible name and a tooltip, so the
+   * rail still fits without pushing the account menu off the edge.
+   */
+  keepLabel?: boolean;
+  /**
+   * How much weight the entry carries.
+   *
+   * The main destinations are full size. The ones a person visits to look
+   * something up are quieter on a wide screen, so the eye lands on where to
+   * go next rather than on a row of equal peers.
+   */
+  quiet?: boolean;
 };
 
 /**
  * The header navigation.
  *
- * On a small screen the labels go and only the icons are left, for every
- * kind of user. Each entry keeps an accessible name and a tooltip, so the
+ * On a small screen the labels go for the less-used entries and only the
+ * icons are left. Each entry keeps an accessible name and a tooltip, so the
  * icon still says what it is, and the rail scrolls sideways rather than
  * pushing the account menu off the edge.
  *
@@ -81,6 +111,7 @@ export function PrimaryNav({
                 label: "CLA Bridge",
                 icon: Calculator,
                 matches: (path: string) => path.startsWith("/bridge"),
+                quiet: true,
               },
             ]
           : []),
@@ -91,6 +122,7 @@ export function PrimaryNav({
                 label: "School Admin",
                 icon: School,
                 matches: (path: string) => path.startsWith("/admin"),
+                quiet: true,
               },
             ]
           : []),
@@ -126,10 +158,19 @@ export function PrimaryNav({
               active
                 ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+              /*
+                A quiet entry is for looking something up, not for doing
+                something. It keeps its place in the rail but sits back, so
+                the eye lands on where to go next. The active entry always
+                comes forward again.
+              */
+              item.quiet && !active && "md:text-sm/5 md:text-muted-foreground/90",
             )}
           >
             <item.icon className="size-4" strokeWidth={1.75} aria-hidden />
-            <span className="hidden md:inline">{item.label}</span>
+            <span className={item.keepLabel ? "inline" : "hidden md:inline"}>
+              {item.label}
+            </span>
           </Link>
         );
       })}

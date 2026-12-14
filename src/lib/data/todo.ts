@@ -244,8 +244,57 @@ export async function getTeacherDashboardQueue(limit = 4) {
   }));
 }
 
-/** Dated assignments for the classes a student studies or a teacher owns. */
-export async function getCalendarItems(): Promise<{
+/**
+ * The work waiting in each of a student's classes.
+ *
+ * The class cards on the dashboard answer "where is my work?", so each one
+ * carries its own count rather than the number of people in the class. The
+ * query is one row per assignment, not one per student, so the cost does not
+ * grow with the size of the school.
+ */
+export async function getStudentWorkByCourse(
+  courseIds: string[],
+): Promise<Map<string, { todo: number; missing: number }>> {
+  const user = await getCurrentUser();
+  const summary = new Map<string, { todo: number; missing: number }>();
+  if (!user || courseIds.length === 0) return summary;
+
+  const now = new Date();
+  const assignments = await prisma.assignment.findMany({
+    where: {
+      published: true,
+      type: { not: "MATERIAL" },
+      courseId: { in: courseIds },
+      OR: [
+        { submissions: { none: { studentId: user.id } } },
+        { submissions: { some: { studentId: user.id, status: "ASSIGNED" } } },
+      ],
+    },
+    select: {
+      courseId: true,
+      dueDate: true,
+      submissions: {
+        where: { studentId: user.id },
+        select: { status: true },
+      },
+    },
+  });
+
+  for (const assignment of assignments) {
+    const submission = assignment.submissions[0];
+    // A submitted or graded assignment is not outstanding.
+    if (submission && submission.status !== "ASSIGNED") continue;
+    const current = summary.get(assignment.courseId) ?? { todo: 0, missing: 0 };
+    const late = assignment.dueDate !== null && assignment.dueDate < now;
+    if (late) current.missing += 1;
+    else current.todo += 1;
+    summary.set(assignment.courseId, current);
+  }
+
+  return summary;
+}
+
+/** Dated assignments for the classes a student studies or a teacher owns. */export async function getCalendarItems(): Promise<{
   viewer: "TEACHER" | "STUDENT";
   items: Array<{
     id: string;

@@ -21,6 +21,7 @@ import {
 } from "@/lib/data/school";
 import {
   getStudentDashboardQueue,
+  getStudentWorkByCourse,
   getTeacherDashboardQueue,
 } from "@/lib/data/todo";
 import { minutesSinceMidnight } from "@/lib/school/schedule";
@@ -46,14 +47,23 @@ export default async function DashboardPage() {
   if (user?.platformRole === "SUPERUSER") redirect("/platform");
 
   const courses = await listUserCourses();
+  const enrolledCourseIds = courses
+    .filter((course) => course.enrollmentRole === "STUDENT")
+    .map((course) => course.id);
 
-  const [today, overview, school, studentQueue, teacherQueue] = await Promise.all([
-    getTodaySchedule(),
-    user?.role === "STUDENT" ? getStudentTermOverview() : Promise.resolve(null),
-    user?.role === "TEACHER" ? getSchoolPanel() : Promise.resolve(null),
-    user?.role === "STUDENT" ? getStudentDashboardQueue() : Promise.resolve(null),
-    user?.role === "TEACHER" ? getTeacherDashboardQueue() : Promise.resolve(null),
-  ]);
+  const [today, overview, school, studentQueue, teacherQueue, workByCourse] =
+    await Promise.all([
+      getTodaySchedule(),
+      user?.role === "STUDENT" ? getStudentTermOverview() : Promise.resolve(null),
+      user?.role === "TEACHER" ? getSchoolPanel() : Promise.resolve(null),
+      user?.role === "STUDENT" ? getStudentDashboardQueue() : Promise.resolve(null),
+      user?.role === "TEACHER" ? getTeacherDashboardQueue() : Promise.resolve(null),
+      // Only the classes a student is enrolled in carry their own work
+      // count, so the query is scoped to those.
+      user?.role === "STUDENT"
+        ? getStudentWorkByCourse(enrolledCourseIds)
+        : Promise.resolve(new Map()),
+    ]);
   const minutesNow = minutesSinceMidnight(new Date(), schoolTimeZone());
 
   const todoMissing: TodoItem[] = studentQueue?.missing ?? [];
@@ -90,7 +100,11 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      {/*
+        The main task comes first and spans the width, because it is the one
+        thing the person came to do. Everything else is a second step.
+      */}
+      <div className="mt-8">
         {user?.role === "TEACHER" ? (
           <TeacherReviewPanel items={teacherQueue ?? []} />
         ) : (
@@ -101,7 +115,9 @@ export default async function DashboardPage() {
             assignedCount={studentQueue?.assignedCount ?? 0}
           />
         )}
+      </div>
 
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section>
           <h2 className="micro-label">Today</h2>
           <div className="mt-3">
@@ -134,16 +150,10 @@ export default async function DashboardPage() {
                 </div>
               </dl>
 
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button asChild variant="outline" size="sm">
-                  <Link href="/grades">All grades</Link>
-                </Button>
-                <Button asChild variant="ghost" size="sm">
-                  <Link href={`/reports/${overview.term.id}`}>
-                    Report card
-                  </Link>
-                </Button>
-              </div>
+              {/*
+                The rail already carries grades and report cards, so this
+                card keeps the numbers and drops the duplicate buttons.
+              */}
             </Card>
           </section>
         )}
@@ -178,6 +188,7 @@ export default async function DashboardPage() {
             <CourseSection
               title="Enrolled"
               courses={enrolled}
+              workByCourse={workByCourse}
             />
           )}
         </div>
@@ -186,6 +197,13 @@ export default async function DashboardPage() {
   );
 }
 
+/**
+ * The student's next task.
+ *
+ * This is the first thing on the page, so it says what is waiting and links
+ * straight into it. The count is the real total, not the number of rows on
+ * screen, so "12 missing" means twelve.
+ */
 function StudentWorkPanel({
   missing,
   assigned,
@@ -199,19 +217,24 @@ function StudentWorkPanel({
 }) {
   const items = [...missing, ...assigned].slice(0, 4);
   const missingIds = new Set(missing.map((item) => item.id));
+  const total = missingCount + assignedCount;
 
   return (
-    <section>
-      <div className="flex items-center justify-between gap-3">
+    <section aria-labelledby="student-work-heading">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="micro-label">Your work</h2>
-          {(missingCount > 0 || assignedCount > 0) && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {missingCount > 0
-                ? `${missingCount} missing · ${assignedCount} still to do`
-                : `${assignedCount} still to do`}
-            </p>
-          )}
+          <h2 id="student-work-heading" className="text-lg font-semibold tracking-tight">
+            {total > 0 ? "Your work to do" : "Your work"}
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {missingCount > 0 && assignedCount > 0
+              ? `${missingCount} missing · ${assignedCount} still to do`
+              : missingCount > 0
+                ? `${missingCount} missing`
+                : assignedCount > 0
+                  ? `${assignedCount} still to do`
+                  : "Nothing is waiting for you."}
+          </p>
         </div>
         <Button asChild variant="ghost" size="sm">
           <Link href="/todo">
@@ -256,20 +279,42 @@ function StudentWorkPanel({
             })}
           </ul>
         )}
+        {total > items.length ? (
+          <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+            {total - items.length} more on the to-do list.
+          </p>
+        ) : null}
       </Card>
     </section>
   );
 }
 
+/**
+ * The teacher's next task.
+ *
+ * The review queue is what a teacher opens the app for, so it leads the page
+ * the same way the student's work does.
+ */
 function TeacherReviewPanel({
   items,
 }: {
   items: Awaited<ReturnType<typeof getTeacherDashboardQueue>>;
 }) {
+  const waiting = items.reduce((total, item) => total + item.turnedIn, 0);
+
   return (
-    <section>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="micro-label">To review</h2>
+    <section aria-labelledby="teacher-review-heading">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="teacher-review-heading" className="text-lg font-semibold tracking-tight">
+            {waiting > 0 ? "Work waiting for you" : "Nothing to review"}
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {waiting > 0
+              ? `${waiting} ${waiting === 1 ? "submission" : "submissions"} to mark.`
+              : "Turned-in student work will appear here."}
+          </p>
+        </div>
         <Button asChild variant="ghost" size="sm">
           <Link href="/todo">
             Review queue
@@ -412,25 +457,42 @@ function SchoolPanel({
   );
 }
 
+/**
+ * The classes the person is in.
+ *
+ * A student's card carries the work waiting in that class, so the list
+ * answers "where is my work?" instead of "how many people are here?". A
+ * teacher's card keeps the class code, because that is what they need.
+ */
 function CourseSection({
   title,
   courses,
+  workByCourse,
 }: {
   title: string;
   courses: Awaited<ReturnType<typeof listUserCourses>>;
+  workByCourse?: Map<string, { todo: number; missing: number }>;
 }) {
   return (
     <section>
       <h2 className="micro-label">{title}</h2>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {courses.map((course) => (
-          <li key={course.id}>
-            <CourseCard
-              course={course}
-              role={course.enrollmentRole}
-            />
-          </li>
-        ))}
+        {courses.map((course) => {
+          const work = workByCourse?.get(course.id);
+          return (
+            <li key={course.id}>
+              <CourseCard
+                course={course}
+                role={course.enrollmentRole}
+                work={
+                  work
+                    ? { todo: work.todo, missing: work.missing, done: 0 }
+                    : undefined
+                }
+              />
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
