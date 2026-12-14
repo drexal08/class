@@ -26,6 +26,7 @@ import {
 } from "@/lib/school/grading";
 import {
   DEFAULT_SCHOOL_TIMEZONE,
+  nextClass,
   slotsForToday,
   todayKey,
   todayWeekday,
@@ -721,6 +722,26 @@ export async function getTodaySchedule(now = new Date()) {
   // The timezone conversion happens in the pure module so the dashboard and
   // the calendar agree about which day it is.
   return slotsForToday(slots, now, schoolTimeZone());
+}
+
+/**
+ * The next class on the caller's timetable.
+ *
+ * This is the one thing a teacher or student wants to know before they leave
+ * the house: where to be, and when. It reads the whole week rather than only
+ * today, so a Friday evening still answers "when am I next in class".
+ */
+export async function getNextClass(now = new Date()) {
+  const { slots } = await getUserSchedule();
+  const next = nextClass(slots, now, schoolTimeZone());
+  if (!next) return null;
+
+  return {
+    slot: next.slot,
+    inDays: next.inDays,
+    inMinutes: next.inMinutes,
+    weekday: next.weekday,
+  };
 }
 
 // ---------------------------------------------------------------------------

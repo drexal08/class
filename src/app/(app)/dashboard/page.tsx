@@ -15,6 +15,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { listUserCourses } from "@/lib/data/courses";
 import { getSchoolPanel, type SchoolPanel } from "@/lib/data/school-admin";
 import {
+  getNextClass,
   getStudentTermOverview,
   getTodaySchedule,
   schoolTimeZone,
@@ -24,7 +25,11 @@ import {
   getStudentWorkByCourse,
   getTeacherDashboardQueue,
 } from "@/lib/data/todo";
-import { minutesSinceMidnight } from "@/lib/school/schedule";
+import {
+  describeNextClass,
+  formatTimeRange,
+  minutesSinceMidnight,
+} from "@/lib/school/schedule";
 import { cn, displayNameOf, formatDueCountdown } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Classes" };
@@ -51,9 +56,10 @@ export default async function DashboardPage() {
     .filter((course) => course.enrollmentRole === "STUDENT")
     .map((course) => course.id);
 
-  const [today, overview, school, studentQueue, teacherQueue, workByCourse] =
+  const [today, next, overview, school, studentQueue, teacherQueue, workByCourse] =
     await Promise.all([
       getTodaySchedule(),
+      getNextClass(),
       user?.role === "STUDENT" ? getStudentTermOverview() : Promise.resolve(null),
       user?.role === "TEACHER" ? getSchoolPanel() : Promise.resolve(null),
       user?.role === "STUDENT" ? getStudentDashboardQueue() : Promise.resolve(null),
@@ -81,11 +87,11 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">
             {greeting()}, {displayNameOf(user ?? {}).split(" ")[0]}
           </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {courses.length === 0
-              ? "You are not in any classes yet."
-              : `${courses.length} active ${courses.length === 1 ? "class" : "classes"}`}
-          </p>
+          {courses.length === 0 ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              You are not in any classes yet.
+            </p>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2">
@@ -106,7 +112,10 @@ export default async function DashboardPage() {
       */}
       <div className="mt-8">
         {user?.role === "TEACHER" ? (
-          <TeacherReviewPanel items={teacherQueue ?? []} />
+          <>
+            <NextClassPanel next={next} />
+            <TeacherReviewPanel items={teacherQueue ?? []} />
+          </>
         ) : (
           <StudentWorkPanel
             missing={todoMissing}
@@ -133,27 +142,35 @@ export default async function DashboardPage() {
               {overview.term.name}
             </h2>
             <Card className="mt-3 p-5">
-              <dl className="grid grid-cols-2 gap-4">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Term average</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular-nums">
-                    {overview.average === null ? "—" : `${overview.average}%`}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Attendance</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular-nums">
-                    {overview.attendanceRate === null
-                      ? "—"
-                      : `${overview.attendanceRate}%`}
-                  </dd>
-                </div>
-              </dl>
-
               {/*
-                The rail already carries grades and report cards, so this
-                card keeps the numbers and drops the duplicate buttons.
+                The marks and the attendance record both live on their own
+                pages, where they can be read in full. Here they are one line
+                of context — a number to glance at, not a tile to scan.
               */}
+              <p className="text-sm text-muted-foreground">
+                {overview.average === null && overview.attendanceRate === null
+                  ? "No marks or attendance recorded yet."
+                  : null}
+                {overview.average !== null ? (
+                  <>
+                    Average{" "}
+                    <span className="font-semibold tabular-nums text-foreground">
+                      {overview.average}%
+                    </span>
+                  </>
+                ) : null}
+                {overview.average !== null && overview.attendanceRate !== null
+                  ? " · "
+                  : null}
+                {overview.attendanceRate !== null ? (
+                  <>
+                    Attendance{" "}
+                    <span className="font-semibold tabular-nums text-foreground">
+                      {overview.attendanceRate}%
+                    </span>
+                  </>
+                ) : null}
+              </p>
             </Card>
           </section>
         )}
@@ -284,6 +301,65 @@ function StudentWorkPanel({
             {total - items.length} more on the to-do list.
           </p>
         ) : null}
+      </Card>
+    </section>
+  );
+}
+
+/**
+ * Where the person has to be, and when.
+ *
+ * A teacher opens the app to find out what to do next, and the first answer
+ * is usually "be in this room". The panel sits above everything else so the
+ * answer is the first thing read, and it says the time in the school's
+ * timezone rather than the browser's.
+ */
+function NextClassPanel({
+  next,
+}: {
+  next: Awaited<ReturnType<typeof getNextClass>>;
+}) {
+  if (!next) {
+    return (
+      <section aria-labelledby="next-class-heading" className="mb-8">
+        <h2 id="next-class-heading" className="micro-label">
+          Next class
+        </h2>
+        <Card className="mt-3 p-5">
+          <p className="text-sm text-muted-foreground">
+            No classes are on the timetable yet.
+          </p>
+        </Card>
+      </section>
+    );
+  }
+
+  const { slot } = next;
+  const when = describeNextClass(next.inDays, next.inMinutes, next.weekday);
+
+  return (
+    <section aria-labelledby="next-class-heading" className="mb-8">
+      <h2 id="next-class-heading" className="micro-label">
+        Next class
+      </h2>
+      <Card className="mt-3 overflow-hidden">
+        <Link
+          href={`/course/${slot.courseId}`}
+          className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-secondary/50"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-base font-semibold tracking-tight">
+              {slot.course.name}
+            </span>
+            <span className="mt-1 block text-xs text-muted-foreground">
+              {formatTimeRange(slot.startsAt, slot.endsAt)}
+              {slot.room ? ` · ${slot.room}` : ""}
+            </span>
+          </span>
+          <Badge variant="info" className="shrink-0">
+            {when}
+          </Badge>
+        </Link>
       </Card>
     </section>
   );

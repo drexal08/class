@@ -1,6 +1,6 @@
 # Status — the current state of LMS Core
 
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-14
 
 This file is the single place that says what is true *now*. Everything else in
 `docs/` describes a rule, a product domain or a historical decision; if one of
@@ -25,7 +25,7 @@ Everything below was run against the tree at the commit named in
 |------|--------|
 | `npm run typecheck` | ✅ 0 errors |
 | `npm run lint` | ✅ 0 errors, 0 warnings |
-| `npm run test` | ✅ **245 tests / 61 suites, 0 failing** |
+| `npm run test` | ✅ **257 tests / 63 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
 | `npm audit` | ⚠️ 46 findings (2 critical, 18 high) after the `next@16.5.0` and `prisma@7.10.1` upgrades — the reachable `next`/OpenNext set is cleared; the two criticals (`cross-spawn`, `websocket-driver`) are build-/unused-path only; see `AUDIT_FINDINGS.md` |
@@ -83,6 +83,35 @@ automatic `LATE` detection, a split-screen grading workspace with keyboard
 navigation, a live gradebook with CSV export, a to-do list, a calendar and a
 notification feed.
 
+### The access-first dashboard
+`/dashboard` is the signed-in access hub, not a summary page. It answers one
+question — *what do I do now* — and links straight into it.
+
+- **Students** lead with their outstanding work: the missing assignments
+  first, then what is still to do, each row a direct link into the task.
+  The counts behind the headline are the real totals, not the number of rows
+  on screen.
+- **Teachers** lead with the next class on their timetable — where to be and
+  when, in the school's timezone — then the work waiting to be marked.
+- Each student's class card carries the work waiting **in that class**, so
+  the list answers "where is my work?" instead of "how many people are in
+  the room?".
+- The navigation carries the hierarchy rather than repeating it: Classes and
+  To-do are full weight and keep their names on a phone; Calendar, Grades,
+  Attendance, Reports and CLA Bridge are the quieter look-up pages.
+- The queues are bounded and counted on the server
+  (`getStudentDashboardQueue`, `getTeacherDashboardQueue`), so the landing
+  page does not load every assignment across every class to show a preview.
+- The "next class" maths is pure and tested
+  (`nextClass` / `describeNextClass` in `src/lib/school/schedule.ts`): it
+  reads the whole week, keeps a lesson that is under way as the next one,
+  and wraps after Sunday.
+
+A signed-in browser pass was done against a real cohort: the student landing
+page shows the caught-up state and the enrolled classes, and the teacher
+landing page shows the next class, the review queue, today's timetable and
+the teaching list.
+
 ### School records
 School-scoped terms with exclusive activation, weighted gradebooks where
 `null` means "not marked" and empty categories redistribute their weight,
@@ -134,11 +163,21 @@ Ordered by how much it matters.
 
 ### 1. No signed-in browser pass
 
-Everything below has been verified by unit test, type check or a rolled-back
-database dry run, but **not** by a person using the app while signed in. The
-blocker is that the dev database has no superuser — the ten seeded users are
-all students — and there is no dev sign-in form, only the `POST /api/auth/session`
-route with a `devEmail`.
+**Partly done (2026-12-14).** The dashboard was walked signed-in in a browser
+against the live cohort — student and teacher both — with zero console errors.
+The dev sign-in works through `POST /api/auth/session` with a `devEmail`, and
+the current database has a teacher (`cla@gmail.com`) and a claimed student
+(`130101220360@students.gmail.com`) that can be used for it. A teacher with a
+timetable was exercised by inserting a `CourseSchedule` row and removing it
+again afterwards; the database was left with zero schedule rows, as found.
+
+**Still missing.** The rest of the product has not had the same pass: school
+settings → report-card template → publish; `/reports`; print preview;
+promotion; import; account merge. Those still need the walk described below.
+
+Everything else below has been verified by unit test, type check or a
+rolled-back database dry run, but **not** by a person using the app while
+signed in.
 
 To do it without leaving state behind:
 
