@@ -160,8 +160,18 @@ export function SchoolAdminLayout({
     router.push(`/admin?${params.toString()}`);
   }
 
+  /*
+   * The things that wait for an admin, counted from data the page already
+   * holds. A console of ten equal destinations cannot answer "what needs me
+   * today?" on its own; a count on the two parts that queue work can.
+   */
+  const waiting: Partial<Record<AdminTab, number>> = {
+    teachers: members.filter((member) => member.status === "PENDING").length,
+    disputes: disputes.length,
+  };
+
   return (
-    <div className="console-ui flex min-h-[calc(100dvh-4rem)] items-start">
+    <div className="console-ui flex min-h-[calc(100dvh-4rem)] flex-col items-start md:flex-row">
       <ConsoleSidebar
         label="School admin navigation"
         title={school.name}
@@ -170,6 +180,7 @@ export function SchoolAdminLayout({
           value: tab.value,
           label: tab.label,
           icon: tab.icon,
+          count: waiting[tab.value],
         }))}
         active={activeTab}
         onSelect={(value) => goToTab(value as AdminTab)}
@@ -177,7 +188,7 @@ export function SchoolAdminLayout({
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
       />
 
-      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+      <main className="w-full min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-7xl space-y-6">
           <div className="flex flex-col gap-2 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
             <div>

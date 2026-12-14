@@ -25,7 +25,7 @@ Everything below was run against the tree at the commit named in
 |------|--------|
 | `npm run typecheck` | ✅ 0 errors |
 | `npm run lint` | ✅ 0 errors, 0 warnings |
-| `npm run test` | ✅ **257 tests / 63 suites, 0 failing** |
+| `npm run test` | ✅ **269 tests / 64 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
 | `npm audit` | ⚠️ 46 findings (2 critical, 18 high) after the `next@16.5.0` and `prisma@7.10.1` upgrades — the reachable `next`/OpenNext set is cleared; the two criticals (`cross-spawn`, `websocket-driver`) are build-/unused-path only; see `AUDIT_FINDINGS.md` |
@@ -405,6 +405,24 @@ These are decisions that look like mistakes unless the reason is recorded.
   popup. The client uses `inMemoryPersistence` (the app session is the httpOnly
   cookie), warms the SDK on mount, and never forces `prompt=select_account`,
   which always loads Google's full account-chooser app.
+- **A class list is a list, not a grid of cards.** `CourseRow` replaced
+  `CourseCard` on the dashboard and the archive. Thirteen identical cards make
+  the page a wall; a row is scanned down a column, and only what differs
+  between classes (the work waiting, the people, the code) takes space. The
+  course accent is a leading dot, not a bar down one edge of a rounded box.
+- **A console's navigation becomes a strip of named tabs on a phone.** Ten
+  unlabelled icons in a 64px rail ask the person to remember what "Promotion"
+  looks like and take a sixth of the screen. Below `md` the same rail is a
+  horizontal strip of named tabs under the header.
+- **The platform console's front page does not list its own navigation.** It
+  answers "is anything wrong?" with findings computed from data the page
+  already loads (`src/lib/platform/attention.ts`), and each finding opens the
+  panel that fixes it. A quick-action list that repeats the rail beside it is
+  the "Elsewhere" rail the dashboard already had removed.
+- **Muted text is `slate-600` in the light theme and `slate-300` in the dark
+  one.** `slate-500` measured 4.55:1 against AA's 4.5 — no headroom on a
+  classroom projector — and `slate-400` in dark mode measured 4.04:1 on the
+  secondary surface, which is a failure.
 
 ---
 
