@@ -8,6 +8,7 @@ import { CreateCourseDialog } from "@/components/course/create-course-dialog";
 import { JoinCourseDialog } from "@/components/course/join-course-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TodayStrip } from "@/components/school/today-strip";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -18,7 +19,10 @@ import {
   getTodaySchedule,
   schoolTimeZone,
 } from "@/lib/data/school";
-import { getStudentTodo } from "@/lib/data/todo";
+import {
+  getStudentDashboardQueue,
+  getTeacherDashboardQueue,
+} from "@/lib/data/todo";
 import { minutesSinceMidnight } from "@/lib/school/schedule";
 import { cn, displayNameOf, formatDueCountdown } from "@/lib/utils";
 
@@ -43,43 +47,17 @@ export default async function DashboardPage() {
 
   const courses = await listUserCourses();
 
-  const [today, overview, school, todo] = await Promise.all([
+  const [today, overview, school, studentQueue, teacherQueue] = await Promise.all([
     getTodaySchedule(),
     user?.role === "STUDENT" ? getStudentTermOverview() : Promise.resolve(null),
     user?.role === "TEACHER" ? getSchoolPanel() : Promise.resolve(null),
-    user?.role === "STUDENT" ? getStudentTodo() : Promise.resolve(null),
+    user?.role === "STUDENT" ? getStudentDashboardQueue() : Promise.resolve(null),
+    user?.role === "TEACHER" ? getTeacherDashboardQueue() : Promise.resolve(null),
   ]);
   const minutesNow = minutesSinceMidnight(new Date(), schoolTimeZone());
 
-  // Roll the cross-class work list up per class so each card can say what is
-  // still outstanding and how much is finished, and keep the nearest deadlines
-  // for the "Due soon" panel.
-  const todoAssigned: TodoItem[] = todo ? todo.assigned : [];
-  const todoMissing: TodoItem[] = todo ? todo.missing : [];
-  const todoDone: TodoItem[] = todo ? todo.done : [];
-
-  const workByCourse = new Map<
-    string,
-    { todo: number; missing: number; done: number }
-  >();
-  const entryFor = (courseId: string) => {
-    const existing = workByCourse.get(courseId);
-    if (existing) return existing;
-    const created = { todo: 0, missing: 0, done: 0 };
-    workByCourse.set(courseId, created);
-    return created;
-  };
-  for (const item of [...todoAssigned, ...todoMissing]) {
-    entryFor(item.course.id).todo += 1;
-  }
-  for (const item of todoMissing) {
-    entryFor(item.course.id).missing += 1;
-  }
-  for (const item of todoDone) {
-    entryFor(item.course.id).done += 1;
-  }
-  const upcoming = todoAssigned.filter((item) => item.dueDate).slice(0, 5);
-
+  const todoMissing: TodoItem[] = studentQueue?.missing ?? [];
+  const todoAssigned: TodoItem[] = studentQueue?.assigned ?? [];
   // Creating classes is a teacher thing. Administrators keep their own role
   // in the LMS, so the button follows the role and not the admin flag.
   const canCreate = user?.role === "TEACHER";
@@ -113,42 +91,23 @@ export default async function DashboardPage() {
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        {user?.role === "TEACHER" ? (
+          <TeacherReviewPanel items={teacherQueue ?? []} />
+        ) : (
+          <StudentWorkPanel
+            missing={todoMissing}
+            assigned={todoAssigned}
+            missingCount={studentQueue?.missingCount ?? 0}
+            assignedCount={studentQueue?.assignedCount ?? 0}
+          />
+        )}
+
         <section>
           <h2 className="micro-label">Today</h2>
           <div className="mt-3">
             <TodayStrip slots={today} minutesNow={minutesNow} />
           </div>
         </section>
-
-        {upcoming.length > 0 && (
-          <section>
-            <h2 className="micro-label">Due soon</h2>
-            <Card className="mt-3 p-5">
-              <ul className="divide-y divide-border">
-                {upcoming.map((item) => (
-                  <li key={item.id}>
-                    <Link
-                      href={`/course/${item.course.id}/classwork/${item.id}`}
-                      className="flex items-center justify-between gap-3 py-2.5"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">
-                          {item.title}
-                        </span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {item.course.name}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {formatDueCountdown(item.dueDate)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          </section>
-        )}
 
         {school && <SchoolPanelCard panel={school} />}
 
@@ -213,19 +172,143 @@ export default async function DashboardPage() {
             <CourseSection
               title="Teaching"
               courses={teaching}
-              workByCourse={workByCourse}
             />
           )}
           {enrolled.length > 0 && (
             <CourseSection
               title="Enrolled"
               courses={enrolled}
-              workByCourse={workByCourse}
             />
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function StudentWorkPanel({
+  missing,
+  assigned,
+  missingCount,
+  assignedCount,
+}: {
+  missing: TodoItem[];
+  assigned: TodoItem[];
+  missingCount: number;
+  assignedCount: number;
+}) {
+  const items = [...missing, ...assigned].slice(0, 4);
+  const missingIds = new Set(missing.map((item) => item.id));
+
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="micro-label">Your work</h2>
+          {(missingCount > 0 || assignedCount > 0) && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {missingCount > 0
+                ? `${missingCount} missing · ${assignedCount} still to do`
+                : `${assignedCount} still to do`}
+            </p>
+          )}
+        </div>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/todo">
+            All work
+            <ArrowRight aria-hidden />
+          </Link>
+        </Button>
+      </div>
+      <Card className="mt-3 overflow-hidden">
+        {items.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted-foreground">
+            You&apos;re caught up. New work will appear here.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {items.map((item) => {
+              const isMissing = missingIds.has(item.id);
+              return (
+                <li key={item.id}>
+                  <Link
+                    href={`/course/${item.course.id}/classwork/${item.id}`}
+                    className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-secondary/50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">
+                        {item.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {item.course.name}
+                      </span>
+                    </span>
+                    <Badge variant={isMissing ? "danger" : "outline"} className="shrink-0">
+                      {isMissing
+                        ? formatDueCountdown(item.dueDate)
+                        : item.dueDate
+                          ? formatDueCountdown(item.dueDate)
+                          : "No due date"}
+                    </Badge>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </section>
+  );
+}
+
+function TeacherReviewPanel({
+  items,
+}: {
+  items: Awaited<ReturnType<typeof getTeacherDashboardQueue>>;
+}) {
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="micro-label">To review</h2>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/todo">
+            Review queue
+            <ArrowRight aria-hidden />
+          </Link>
+        </Button>
+      </div>
+      <Card className="mt-3 overflow-hidden">
+        {items.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted-foreground">
+            Nothing to review. Turned-in student work will appear here.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {items.map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={`/course/${item.course.id}/classwork/${item.id}/grade`}
+                  className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-secondary/50"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">
+                      {item.title}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {item.course.name}
+                      {item.dueDate ? ` · ${formatDueCountdown(item.dueDate)}` : ""}
+                    </span>
+                  </span>
+                  <Badge variant="info" className="shrink-0">
+                    {item.turnedIn} to grade
+                  </Badge>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </section>
   );
 }
 
@@ -332,32 +415,19 @@ function SchoolPanel({
 function CourseSection({
   title,
   courses,
-  workByCourse,
 }: {
   title: string;
   courses: Awaited<ReturnType<typeof listUserCourses>>;
-  workByCourse: Map<string, { todo: number; missing: number; done: number }>;
 }) {
-  // Classes needing attention float to the top: most missing work first, then
-  // most outstanding. Equal candidates keep the server order (sort is stable).
-  const ordered = [...courses].sort((a, b) => {
-    const left = workByCourse.get(a.id);
-    const right = workByCourse.get(b.id);
-    const score = (work?: { todo: number; missing: number }) =>
-      (work?.missing ?? 0) * 1000 + (work?.todo ?? 0);
-    return score(right) - score(left);
-  });
-
   return (
     <section>
       <h2 className="micro-label">{title}</h2>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ordered.map((course) => (
+        {courses.map((course) => (
           <li key={course.id}>
             <CourseCard
               course={course}
               role={course.enrollmentRole}
-              work={workByCourse.get(course.id)}
             />
           </li>
         ))}
