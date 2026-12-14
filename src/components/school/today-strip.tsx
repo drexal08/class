@@ -25,8 +25,11 @@ export function TodayStrip({
   minutesNow: number;
 }) {
   if (slots.length === 0) {
+    // Nothing today is not a panel worth the width. A bordered box the size
+    // of a third of the screen, holding one line, outranks the work it sits
+    // beside — so an empty day is a quiet line instead.
     return (
-      <p className="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         No classes scheduled for today.
       </p>
     );

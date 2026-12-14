@@ -137,7 +137,20 @@ export function PrimaryNav({
   }
 
   return (
-    <nav aria-label="Main" className="flex items-center gap-1 overflow-x-auto">
+    <nav
+      aria-label="Main"
+      className={cn(
+        "flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain",
+        /*
+          On a phone the rail is wider than the space beside the logo, so it
+          scrolls. A clipped row of icons with no edge treatment reads as the
+          end of the list; fading the last few pixels is the cheapest honest
+          signal that there is more to the right. It costs no element, no
+          JavaScript and no layout.
+        */
+        "max-md:[mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)]",
+      )}
+    >
       {items.map((item) => {
         const active =
           pathname === item.href ||

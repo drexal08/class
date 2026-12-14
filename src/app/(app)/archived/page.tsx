@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Archive, ChevronLeft } from "lucide-react";
 
-import { CourseCard } from "@/components/course/course-card";
+import { CourseRow } from "@/components/course/course-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { listArchivedCourses } from "@/lib/data/courses";
@@ -36,14 +36,15 @@ export default async function ArchivedPage() {
           description="Classes you archive will be kept here, along with all their work."
         />
       ) : (
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-8">
           {courses.map((course) => (
-            <li key={course.id}>
-              <CourseCard
-                course={{ ...course, _count: undefined }}
-                role={course.enrollmentRole}
-              />
-            </li>
+            <CourseRow
+              key={course.id}
+              course={{ ...course, _count: undefined }}
+              role={course.enrollmentRole}
+              viewerIsTeacher={course.enrollmentRole === "TEACHER"}
+              hideCode
+            />
           ))}
         </ul>
       )}

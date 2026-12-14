@@ -45,7 +45,12 @@ export function ClassCode({
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <div className="flex items-center gap-2">
-        <span className="text-xs text-muted-foreground">Class code</span>
+        {/* The label is what tells a bare code what it is. In a row that is
+            already about a class, it is repeated for every line and says
+            nothing, so the small size drops it. */}
+        {size !== "sm" ? (
+          <span className="text-xs text-muted-foreground">Class code</span>
+        ) : null}
         <code
           className={cn(
             "rounded-md border border-border bg-secondary px-2 py-1 font-mono font-semibold tracking-[0.2em] tabular-nums",
