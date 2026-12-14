@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Archive, GraduationCap, School, ArrowRight } from "lucide-react";
 
-import { CourseCard } from "@/components/course/course-card";
+import { CourseRow } from "@/components/course/course-row";
 import { CreateCourseDialog } from "@/components/course/create-course-dialog";
 import { JoinCourseDialog } from "@/components/course/join-course-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -127,54 +127,60 @@ export default async function DashboardPage() {
         )}
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        <section>
-          <h2 className="micro-label">Today</h2>
-          <div className="mt-3">
-            <TodayStrip slots={today} minutesNow={minutesNow} />
-          </div>
-        </section>
+      {/*
+        Context, not tasks. The work and the review queue above are what the
+        person came for; this is the surroundings — today's lessons, the
+        school, the term's numbers. It is one quiet column, not a grid of
+        panels, so nothing here competes with the task above it.
+      */}
+      <div className="mt-8 space-y-6">
+        {today.length > 0 ? (
+          <section>
+            <h2 className="micro-label">Today</h2>
+            <div className="mt-2">
+              <TodayStrip slots={today} minutesNow={minutesNow} />
+            </div>
+          </section>
+        ) : null}
 
-        {school && <SchoolPanelCard panel={school} />}
+        {school ? <SchoolPanelCard panel={school} /> : null}
 
-        {overview?.term && (
+        {/*
+          The term's marks and attendance live on their own pages, where they
+          can be read in full. Here they are one line of context. With
+          nothing recorded there is no line worth drawing, so the term does
+          not appear at all — a heading with nothing under it is worse than
+          no heading.
+        */}
+        {overview?.term &&
+        (overview.average !== null || overview.attendanceRate !== null) ? (
           <section>
             <h2 className="micro-label">
               {overview.term.name}
             </h2>
-            <Card className="mt-3 p-5">
-              {/*
-                The marks and the attendance record both live on their own
-                pages, where they can be read in full. Here they are one line
-                of context — a number to glance at, not a tile to scan.
-              */}
-              <p className="text-sm text-muted-foreground">
-                {overview.average === null && overview.attendanceRate === null
-                  ? "No marks or attendance recorded yet."
-                  : null}
-                {overview.average !== null ? (
-                  <>
-                    Average{" "}
-                    <span className="font-semibold tabular-nums text-foreground">
-                      {overview.average}%
-                    </span>
-                  </>
-                ) : null}
-                {overview.average !== null && overview.attendanceRate !== null
-                  ? " · "
-                  : null}
-                {overview.attendanceRate !== null ? (
-                  <>
-                    Attendance{" "}
-                    <span className="font-semibold tabular-nums text-foreground">
-                      {overview.attendanceRate}%
-                    </span>
-                  </>
-                ) : null}
-              </p>
-            </Card>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {overview.average !== null ? (
+                <>
+                  Average{" "}
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {overview.average}%
+                  </span>
+                </>
+              ) : null}
+              {overview.average !== null && overview.attendanceRate !== null
+                ? " · "
+                : null}
+              {overview.attendanceRate !== null ? (
+                <>
+                  Attendance{" "}
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {overview.attendanceRate}%
+                  </span>
+                </>
+              ) : null}
+            </p>
           </section>
-        )}
+        ) : null}
       </div>
 
       {courses.length === 0 ? (
@@ -200,12 +206,14 @@ export default async function DashboardPage() {
             <CourseSection
               title="Teaching"
               courses={teaching}
+              viewerIsTeacher
             />
           )}
           {enrolled.length > 0 && (
             <CourseSection
               title="Enrolled"
               courses={enrolled}
+              viewerIsTeacher={false}
               workByCourse={workByCourse}
             />
           )}
@@ -251,7 +259,7 @@ function StudentWorkPanel({
                 ? `${missingCount} missing`
                 : assignedCount > 0
                   ? `${assignedCount} still to do`
-                  : "Nothing is waiting for you."}
+                  : "Nothing is waiting for you — new work will appear here."}
           </p>
         </div>
         <Button asChild variant="ghost" size="sm">
@@ -261,12 +269,12 @@ function StudentWorkPanel({
           </Link>
         </Button>
       </div>
-      <Card className="mt-3 overflow-hidden">
-        {items.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-muted-foreground">
-            You&apos;re caught up. New work will appear here.
-          </p>
-        ) : (
+      {/*
+        With nothing to do there is no list, so there is no panel. The
+        heading says the state; a bordered box repeating it says it twice.
+      */}
+      {items.length > 0 ? (
+        <Card className="mt-3 overflow-hidden">
           <ul className="divide-y divide-border">
             {items.map((item) => {
               const isMissing = missingIds.has(item.id);
@@ -296,13 +304,13 @@ function StudentWorkPanel({
               );
             })}
           </ul>
-        )}
-        {total > items.length ? (
-          <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
-            {total - items.length} more on the to-do list.
-          </p>
-        ) : null}
-      </Card>
+          {total > items.length ? (
+            <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              {total - items.length} more on the to-do list.
+            </p>
+          ) : null}
+        </Card>
+      ) : null}
     </section>
   );
 }
@@ -314,6 +322,10 @@ function StudentWorkPanel({
  * is usually "be in this room". The panel sits above everything else so the
  * answer is the first thing read, and it says the time in the school's
  * timezone rather than the browser's.
+ *
+ * When there is nothing on the timetable there is no "next class", so the
+ * heading is not drawn. A heading with nothing under it is worse than no
+ * heading: it takes the most valuable spot on the page and says nothing.
  */
 function NextClassPanel({
   next,
@@ -321,18 +333,7 @@ function NextClassPanel({
   next: Awaited<ReturnType<typeof getScheduleOverview>>["next"];
 }) {
   if (!next) {
-    return (
-      <section aria-labelledby="next-class-heading" className="mb-8">
-        <h2 id="next-class-heading" className="micro-label">
-          Next class
-        </h2>
-        <Card className="mt-3 p-5">
-          <p className="text-sm text-muted-foreground">
-            No classes are on the timetable yet.
-          </p>
-        </Card>
-      </section>
-    );
+    return null;
   }
 
   const { slot } = next;
@@ -399,12 +400,9 @@ function TeacherReviewPanel({
           </Link>
         </Button>
       </div>
-      <Card className="mt-3 overflow-hidden">
-        {items.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-muted-foreground">
-            Nothing to review. Turned-in student work will appear here.
-          </p>
-        ) : (
+      {/* With nothing to mark there is no queue, so there is no panel. */}
+      {items.length > 0 ? (
+        <Card className="mt-3 overflow-hidden">
           <ul className="divide-y divide-border">
             {items.map((item) => (
               <li key={item.id}>
@@ -428,8 +426,8 @@ function TeacherReviewPanel({
               </li>
             ))}
           </ul>
-        )}
-      </Card>
+        </Card>
+      ) : null}
     </section>
   );
 }
@@ -475,7 +473,11 @@ function SchoolPanelCard({ panel }: { panel: SchoolPanel }) {
   return (
     <SchoolPanel
       title={panel.name}
-      description={`${panel.teachers} teachers • ${panel.cohorts} cohorts • ${panel.students} students`}
+      description={[
+        `${panel.teachers} ${panel.teachers === 1 ? "teacher" : "teachers"}`,
+        `${panel.cohorts} ${panel.cohorts === 1 ? "cohort" : "cohorts"}`,
+        `${panel.students} ${panel.students === 1 ? "student" : "students"}`,
+      ].join(" • ")}
       action={
         <div className="mt-4 flex flex-wrap gap-2">
           <Button asChild size="sm">
@@ -537,37 +539,41 @@ function SchoolPanel({
 /**
  * The classes the person is in.
  *
- * A student's card carries the work waiting in that class, so the list
- * answers "where is my work?" instead of "how many people are here?". A
- * teacher's card keeps the class code, because that is what they need.
+ * A class list is a list, so it is written as rows and scanned down a
+ * column. A student's row carries the work waiting in that class, so the
+ * list answers "where is my work?" instead of "how many people are in the
+ * room?". A teacher's row keeps the class code, because that is what they
+ * need, and drops their own name, because they already know it.
  */
 function CourseSection({
   title,
   courses,
   workByCourse,
+  viewerIsTeacher,
 }: {
   title: string;
   courses: Awaited<ReturnType<typeof listUserCourses>>;
   workByCourse?: Map<string, { todo: number; missing: number }>;
+  viewerIsTeacher: boolean;
 }) {
   return (
     <section>
       <h2 className="micro-label">{title}</h2>
-      <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-2">
         {courses.map((course) => {
           const work = workByCourse?.get(course.id);
           return (
-            <li key={course.id}>
-              <CourseCard
-                course={course}
-                role={course.enrollmentRole}
-                work={
-                  work
-                    ? { todo: work.todo, missing: work.missing, done: 0 }
-                    : undefined
-                }
-              />
-            </li>
+            <CourseRow
+              key={course.id}
+              course={course}
+              role={course.enrollmentRole}
+              viewerIsTeacher={viewerIsTeacher}
+              work={
+                work
+                  ? { todo: work.todo, missing: work.missing, done: 0 }
+                  : undefined
+              }
+            />
           );
         })}
       </ul>

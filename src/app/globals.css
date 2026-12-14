@@ -31,7 +31,11 @@
   --secondary-foreground: #334155; /* slate-700 */
 
   --muted: #f1f5f9;
-  --muted-foreground: #64748b; /* slate-500 — muted labels */
+  /* slate-500 — muted labels. WCAG AA on the canvas is 4.5:1 and slate-500
+     measures 4.55:1, which leaves no room for a dim classroom screen.
+     slate-600 measures 6.4:1, so muted text can still be read when the
+     interface is not. */
+  --muted-foreground: #475569; /* slate-600 — muted labels */
 
   --accent: #f1f5f9;
   --accent-foreground: #0f172a;
@@ -74,7 +78,10 @@
   --secondary-foreground: #e2e8f0;
 
   --muted: #1e293b;
-  --muted-foreground: #94a3b8;
+  /* slate-300 — muted labels. slate-400 measures 4.04:1 on the secondary
+     surface, which is under AA; slate-300 clears it there and on the card
+     and the canvas. */
+  --muted-foreground: #cbd5e1; /* slate-300 — muted labels */
 
   --accent: #334155;
   --accent-foreground: #f8fafc;
