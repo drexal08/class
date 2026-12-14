@@ -43,12 +43,18 @@ export function reportStreamOptions(
  * The label to show for a stream.
  *
  * A short name is used only when it says something the full name does not.
- * An import that simply truncates the full name ("Math and Science Str") is
- * not a useful label, so the full name wins there.
+ * The two long Math and Science combinations have stable, familiar labels
+ * (MS1 and MS2). An import that simply truncates a name is not a useful label.
  */
 export function reportStreamLabel(stream: ReportStream): string {
   const name = stream.name.trim();
   const short = stream.shortName?.trim() ?? "";
+  const canonicalName = name
+    .toLocaleLowerCase("en")
+    .replace(/&/g, "and")
+    .replace(/\s+/g, " ");
+  const mathScienceMatch = canonicalName.match(/^math and science stream (one|two)$/);
+  if (mathScienceMatch) return mathScienceMatch[1] === "one" ? "MS1" : "MS2";
   if (!short) return name;
   if (short === name) return name;
   if (name.toLocaleLowerCase("en").startsWith(short.toLocaleLowerCase("en"))) {

@@ -68,9 +68,20 @@ describe("report stream labels", () => {
     assert.equal(reportStreamLabel(short), "MS1");
   });
 
-  it("falls back to the full name when the short name is a truncation", () => {
-    assert.equal(reportStreamLabel(ms1), "Math and Science Stream One");
-    assert.equal(reportStreamLabel(ms2), "Math and Science Stream Two");
+  it("uses the familiar aliases when imported names are truncated", () => {
+    assert.equal(reportStreamLabel(ms1), "MS1");
+    assert.equal(reportStreamLabel(ms2), "MS2");
+  });
+
+  it("recognizes the aliases when a workbook uses an ampersand", () => {
+    assert.equal(
+      reportStreamLabel({
+        id: "ms1-ampersand",
+        name: "Math & Science Stream One",
+        shortName: "Math & Science Str",
+      }),
+      "MS1",
+    );
   });
 
   it("uses the full name when there is no short name", () => {
