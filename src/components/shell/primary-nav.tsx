@@ -24,8 +24,7 @@ import { cn } from "@/lib/utils";
  * The first two are what a person opens the app for, so they keep their
  * names on a phone and lead the rail. The rest are quieter: they keep their
  * place but shrink, so the two that matter are the ones the eye lands on.
- */
-const LINKS: NavItem[] = [
+ */const LINKS: NavItem[] = [
   { href: "/dashboard", label: "Classes", icon: LayoutGrid, keepLabel: true },
   { href: "/todo", label: "To-do", icon: ListTodo, keepLabel: true },
   { href: "/calendar", label: "Calendar", icon: CalendarDays, quiet: true },
@@ -62,8 +61,8 @@ type NavItem = {
    * How much weight the entry carries.
    *
    * The main destinations are full size. The ones a person visits to look
-   * something up are quieter on a wide screen, so the eye lands on where to
-   * go next rather than on a row of equal peers.
+   * something up are a step smaller on a wide screen, so the eye lands on
+   * where to go next rather than on a row of equal peers.
    */
   quiet?: boolean;
 };
@@ -164,7 +163,7 @@ export function PrimaryNav({
                 the eye lands on where to go next. The active entry always
                 comes forward again.
               */
-              item.quiet && !active && "md:text-sm/5 md:text-muted-foreground/90",
+              item.quiet && !active && "md:text-xs",
             )}
           >
             <item.icon className="size-4" strokeWidth={1.75} aria-hidden />
