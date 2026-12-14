@@ -2,63 +2,30 @@
 
 import { ChevronRight } from "lucide-react";
 
-import { Panel, PanelHeader, PanelRowLine, PanelStats, PanelStat } from "@/components/ui/panel";
+import { Panel, PanelHeader } from "@/components/ui/panel";
 import { SystemHealth } from "@/components/platform/system-health";
-import { PLATFORM_TAB_ICONS, type PlatformTab } from "@/components/platform/console-tabs";
-import type { PlatformHealth } from "@/lib/data/platform-types";
+import type { PlatformTab } from "@/components/platform/console-tabs";
+import { platformAttention } from "@/lib/platform/attention";
+import type {
+  PlatformHealth,
+  PlatformSchoolView,
+  PlatformUserRow,
+} from "@/lib/data/platform-types";
 
 /**
  * The console's front page.
  *
- * The quick actions are switches rather than links: every one of them opens a
- * panel that already exists in this console, so there is nowhere for a link
- * to go missing and no page outside the console to fall out of step with it.
+ * It answers one question — is anything wrong? — and then gets out of the
+ * way. The totals are one line of inventory rather than seven tiles, because
+ * a superuser does not open the console to count accounts. The seven links
+ * that used to sit here repeated the navigation immediately to their left, so
+ * they are gone; the rail is the navigation.
  */
-const QUICK_ACTIONS: Array<{
-  tab: PlatformTab;
-  title: string;
-  description: string;
-}> = [
-  {
-    tab: "schools",
-    title: "Manage the schools",
-    description: "Appoint admins, disable a school, add a new one",
-  },
-  {
-    tab: "imports",
-    title: "Read the import history",
-    description: "Every committed workbook, with what it created and skipped",
-  },
-  {
-    tab: "audit",
-    title: "Read the audit log",
-    description: "Every recorded action on the platform, newest first",
-  },
-  {
-    tab: "search",
-    title: "Search the platform",
-    description: "Find a school, an account, a cohort or a class by name",
-  },
-  {
-    tab: "account-merge",
-    title: "Merge duplicate accounts",
-    description: "Find accounts that belong to the same person and join them",
-  },
-  {
-    tab: "data",
-    title: "Remove data",
-    description: "Delete accounts, classes or schools, with a typed confirmation",
-  },
-  {
-    tab: "migration",
-    title: "Run a migration rehearsal",
-    description: "Check the schema against the live database and change nothing",
-  },
-];
-
 export function OverviewTab({
   stats,
   health,
+  schools,
+  users,
   onSelect,
 }: {
   stats: {
@@ -71,56 +38,98 @@ export function OverviewTab({
     classes: number;
   };
   health: PlatformHealth;
+  schools: PlatformSchoolView[];
+  users: PlatformUserRow[];
   onSelect: (tab: PlatformTab) => void;
 }) {
+  const attention = platformAttention({
+    schools: schools.map((school) => ({
+      name: school.name,
+      admins: school.admins,
+      disabled: school.disabled,
+    })),
+    accounts: users.map((user) => ({
+      email: user.email,
+      role: user.role,
+      schools: user.schools,
+      cohorts: user.cohorts,
+    })),
+  });
+
   return (
     <div className="space-y-6">
       <Panel>
         <PanelHeader
           title="The platform right now"
-          description="Platform-wide totals, including accounts not yet assigned to a school. Refreshed each time the page loads."
+          description="Platform-wide totals, including accounts not yet assigned to a school."
         />
-        <PanelStats className="lg:grid-cols-4">
-          <PanelStat label="Accounts" value={stats.accounts} />
-          <PanelStat label="Students" value={stats.students} />
-          <PanelStat label="Teachers" value={stats.teachers} />
-          <PanelStat label="Schools" value={stats.schools} />
-          <PanelStat label="Active" value={stats.activeSchools} />
-          <PanelStat label="Cohorts" value={stats.cohorts} />
-          <PanelStat label="Classes" value={stats.classes} />
-        </PanelStats>
+        <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">
+          <span className="font-semibold tabular-nums text-foreground">
+            {stats.accounts}
+          </span>{" "}
+          {stats.accounts === 1 ? "account" : "accounts"} ·{" "}
+          <span className="font-semibold tabular-nums text-foreground">
+            {stats.students}
+          </span>{" "}
+          {stats.students === 1 ? "student" : "students"} ·{" "}
+          <span className="font-semibold tabular-nums text-foreground">
+            {stats.teachers}
+          </span>{" "}
+          {stats.teachers === 1 ? "teacher" : "teachers"} ·{" "}
+          <span className="font-semibold tabular-nums text-foreground">
+            {stats.activeSchools}
+          </span>{" "}
+          of {stats.schools} {stats.schools === 1 ? "school" : "schools"} active ·{" "}
+          <span className="font-semibold tabular-nums text-foreground">
+            {stats.cohorts}
+          </span>{" "}
+          {stats.cohorts === 1 ? "cohort" : "cohorts"} ·{" "}
+          <span className="font-semibold tabular-nums text-foreground">
+            {stats.classes}
+          </span>{" "}
+          {stats.classes === 1 ? "class" : "classes"}
+        </p>
       </Panel>
 
       <Panel>
         <PanelHeader
-          title="Quick actions"
-          description="Each one opens a panel in this console."
+          title="Needs attention"
+          description="Read from the data already loaded on this page. Each row opens the panel that resolves it."
         />
-        <div className="divide-y divide-border">
-          {QUICK_ACTIONS.map((action) => {
-            const Icon = PLATFORM_TAB_ICONS[action.tab];
-            return (
-              <PanelRowLine key={action.tab}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(action.tab)}
-                  className="group flex min-w-0 flex-1 items-center gap-3 text-left"
-                >
-                  <Icon className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium group-hover:underline">
-                      {action.title}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {action.description}
-                    </span>
+        {attention.length === 0 ? (
+          <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">
+            Nothing is waiting on you.
+          </p>
+        ) : (
+          <div className="divide-y divide-border">
+            {attention.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => onSelect(item.tab as PlatformTab)}
+                className="group flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/40 sm:px-5"
+              >
+                <span
+                  aria-hidden
+                  className={
+                    item.severity === "warning"
+                      ? "size-2 shrink-0 rounded-full bg-warning"
+                      : "size-2 shrink-0 rounded-full bg-muted-foreground/40"
+                  }
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium group-hover:underline">
+                    {item.title}
                   </span>
-                </button>
+                  <span className="block text-xs text-muted-foreground">
+                    {item.detail}
+                  </span>
+                </span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </PanelRowLine>
-            );
-          })}
-        </div>
+              </button>
+            ))}
+          </div>
+        )}
       </Panel>
 
       <SystemHealth initial={health} />

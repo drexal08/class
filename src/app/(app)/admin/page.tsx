@@ -34,7 +34,7 @@ interface TeacherSchool {
 export default async function SchoolAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ school?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await getCurrentUser();
   if (!user) notFound();
@@ -42,7 +42,11 @@ export default async function SchoolAdminPage({
   // The superuser runs the platform console, not a school one.
   if (user.platformRole === "SUPERUSER") redirect("/platform");
 
-  const { school: schoolId } = await searchParams;
+  // The whole query is kept, not only the school: a link that points at one
+  // part of the console (`?tab=terms`) has to survive the redirect to the
+  // only school the person belongs to, or the tab it named is silently lost.
+  const params = await searchParams;
+  const schoolId = typeof params.school === "string" ? params.school : undefined;
   const teacherSchools = (await listTeacherSchools()) as TeacherSchool[];
 
   // No membership at all. This is also what a teacher sees when they are
@@ -54,7 +58,12 @@ export default async function SchoolAdminPage({
 
   // If no school selected and user has exactly one, redirect to it
   if (!schoolId && teacherSchools.length === 1) {
-    redirect(`/admin?school=${teacherSchools[0].school.id}`);
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (typeof value === "string") next.set(key, value);
+    }
+    next.set("school", teacherSchools[0].school.id);
+    redirect(`/admin?${next.toString()}`);
   }
 
   // If schoolId provided, verify membership

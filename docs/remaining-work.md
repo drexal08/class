@@ -15,7 +15,7 @@ item closes.
   commits this note previously listed (`1594445`, `a918d9c`, `fd33682`,
   `aa10ae1`, `fa3963a`); the current head is whatever `git log` says.
 - The four gates pass on the current tree: `npm run typecheck`,
-  `npm run lint`, `npm run test` (**257 tests in 63 suites**) and
+  `npm run lint`, `npm run test` (**269 tests in 64 suites**) and
   `npm run build`. The build reports only unset optional integration variables
   (Firebase, Pusher, site URL) and a Node deprecation notice.
 - CI now runs those four on every push and pull request
