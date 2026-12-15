@@ -269,8 +269,11 @@ split. The remaining list is kept as the signed-in checklist:
   were already there.
 - Category weights: **done** — a preset asks before it replaces the categories
   and names what will be lost, and the unnamed-row rule is stated on the form.
-- The console rail and platform counts landed in `1594445`; check the overview
-  against the Data tab on a database with an account that has no school.
+- The console rail and platform counts landed in `1594445`. **Done (2026-12-15):**
+  the overview and the Data tab were checked against each other on the live
+  database, which has student accounts in no cohort — 67 students, 49 in a
+  cohort, 18 not placed. The two agree, and the People panel sets those 18
+  aside under "Waiting to be placed".
 
 ### 8. Test coverage
 

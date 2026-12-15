@@ -87,14 +87,24 @@ export function JoinCohortForm({
 
       <FormError message={state.error} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={pending || !streamCourseId || alreadyIn}>
-          {pending
-            ? "Saving…"
-            : alreadyIn
-              ? `Already in ${selectedStream?.label ?? "this stream"}`
-              : `Join ${selectedStream?.label ?? "stream"}`}
-          {!pending && !alreadyIn && <ArrowRight aria-hidden />}
-        </Button>
+        {alreadyIn ? (
+          /*
+           * The student is already in this stream, so there is nothing to
+           * submit. A disabled button is a dead end; the class they are in
+           * is where they would go next.
+           */
+          <Button asChild>
+            <Link href={`/course/${streamCourseId}`}>
+              Go to {selectedStream?.label ?? "your class"}
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        ) : (
+          <Button type="submit" disabled={pending || !streamCourseId}>
+            {pending ? "Saving…" : `Join ${selectedStream?.label ?? "stream"}`}
+            {!pending && <ArrowRight aria-hidden />}
+          </Button>
+        )}
         <Button asChild variant="ghost">
           <Link href="/dashboard">Not now</Link>
         </Button>
