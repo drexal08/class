@@ -12,6 +12,7 @@ import { GlobalSearch } from "@/components/platform/global-search";
 import { ImportHistory } from "@/components/platform/import-history";
 import { MigrationRehearsal } from "@/components/platform/migration-rehearsal";
 import { OverviewTab } from "@/components/platform/overview-tab";
+import { PeopleTab } from "@/components/platform/people-tab";
 import { SchoolsTab } from "@/components/platform/schools-tab";
 import { SettingsTab } from "@/components/platform/settings-tab";
 import { ConsoleSidebar } from "@/components/school/console-sidebar";
@@ -27,6 +28,7 @@ import type {
   PlatformSchoolView,
   PlatformUserRow,
 } from "@/lib/data/platform-types";
+import type { PlacementCohort } from "@/lib/platform/roster";
 
 /**
  * The platform console.
@@ -40,6 +42,7 @@ export function PlatformConsole({
   schools,
   counts,
   users,
+  cohorts,
   imports,
   auditEvents,
   health,
@@ -47,6 +50,7 @@ export function PlatformConsole({
   schools: PlatformSchoolView[];
   counts: PlatformCounts;
   users: PlatformUserRow[];
+  cohorts: PlacementCohort[];
   imports: PlatformImportRow[];
   auditEvents: PlatformAuditRow[];
   health: PlatformHealth;
@@ -78,6 +82,8 @@ export function PlatformConsole({
     schools: counts.schools,
     activeSchools: schools.filter((school) => !school.disabled).length,
     students: counts.students,
+    placedStudents: counts.placedStudents,
+    unplacedStudents: counts.unplacedStudents,
     teachers: counts.teachers,
     cohorts: counts.cohorts,
     classes: counts.classes,
@@ -150,6 +156,9 @@ export function PlatformConsole({
               />
             ) : null}
             {activeTab === "schools" ? <SchoolsTab schools={schools} /> : null}
+            {activeTab === "people" ? (
+              <PeopleTab users={users} cohorts={cohorts} />
+            ) : null}
             {activeTab === "analytics" ? (
               <AnalyticsTab schools={schools} />
             ) : null}

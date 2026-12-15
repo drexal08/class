@@ -18,6 +18,15 @@ import {
 
 type SearchType = "all" | "schools" | "users" | "cohorts" | "courses";
 
+/**
+ * The role filter for accounts.
+ *
+ * Accounts and cohorts are different kinds of record: an account is a person,
+ * a cohort is a group of people in a year of school. Filtering to students
+ * therefore narrows the accounts, and the cohort list is untouched by it.
+ */
+type SearchRole = "all" | "STUDENT" | "TEACHER";
+
 type SearchResult = {
   schools?: Array<{
     id: string;
@@ -58,25 +67,37 @@ type SearchResult = {
     teacher: { displayName: string | null; email: string } | null;
     _count: { enrollments: number };
   }>;
+  /** How many records matched in total, per kind. Not capped. */
+  totals?: Partial<Record<Exclude<SearchType, "all">, number>>;
 };
 
 /** Search across everything on the platform. */
 export function GlobalSearch() {
   const [query, setQuery] = useState("");
   const [type, setType] = useState<SearchType>("all");
+  const [role, setRole] = useState<SearchRole>("all");
   const [results, setResults] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestSequence = useRef(0);
 
-  async function handleSearch(searchType = type, searchQuery = query) {
+  async function handleSearch(
+    searchType = type,
+    searchQuery = query,
+    searchRole = role,
+  ) {
     const trimmed = searchQuery.trim();
     const requestId = requestSequence.current + 1;
     requestSequence.current = requestId;
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ q: trimmed, type: searchType, limit: "25" });
+      const params = new URLSearchParams({
+        q: trimmed,
+        type: searchType,
+        role: searchRole,
+        limit: "100",
+      });
       const response = await fetch(`/api/platform/search?${params.toString()}`);
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
@@ -108,10 +129,15 @@ export function GlobalSearch() {
         type={type}
         onTypeChange={(nextType) => {
           setType(nextType);
-          void handleSearch(nextType, query);
+          void handleSearch(nextType, query, role);
+        }}
+        role={role}
+        onRoleChange={(nextRole) => {
+          setRole(nextRole);
+          void handleSearch(type, query, nextRole);
         }}
         loading={loading}
-        onSearch={() => void handleSearch(type, query)}
+        onSearch={() => void handleSearch(type, query, role)}
       />
 
       {error ? (
@@ -120,7 +146,11 @@ export function GlobalSearch() {
         </p>
       ) : null}
 
-      {results ? <SearchResults results={resultsForType(results, type)} /> : <SearchIdle />}
+      {results ? (
+        <SearchResults results={resultsForType(results, type)} />
+      ) : (
+        <SearchIdle />
+      )}
     </Panel>
   );
 }
@@ -131,6 +161,8 @@ function SearchForm({
   onQueryChange,
   type,
   onTypeChange,
+  role,
+  onRoleChange,
   loading,
   onSearch,
 }: {
@@ -138,11 +170,13 @@ function SearchForm({
   onQueryChange: (value: string) => void;
   type: SearchType;
   onTypeChange: (value: SearchType) => void;
+  role: SearchRole;
+  onRoleChange: (value: SearchRole) => void;
   loading: boolean;
   onSearch: () => void;
 }) {
   return (
-    <div className="grid gap-3 border-b border-border px-4 py-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+    <div className="grid gap-3 border-b border-border px-4 py-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
       <div className="space-y-1.5">
         <Label htmlFor="global-search">Search</Label>
         <div className="relative">
@@ -174,6 +208,26 @@ function SearchForm({
           </SelectContent>
         </Select>
       </div>
+      {/*
+        The role filter applies to accounts only. A cohort is a group, not a
+        person, so it has no role to filter by and the control is hidden when
+        cohorts are what is being searched for.
+      */}
+      {type === "all" || type === "users" ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="search-role">Account role</Label>
+          <Select value={role} onValueChange={(value) => onRoleChange(value as SearchRole)}>
+            <SelectTrigger id="search-role" className="w-40">
+              <SelectValue placeholder="Every account" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Every account</SelectItem>
+              <SelectItem value="STUDENT">Students</SelectItem>
+              <SelectItem value="TEACHER">Teachers</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
       <Button onClick={onSearch} disabled={loading}>
         {loading ? <Loader2 className="animate-spin" /> : <Search />}
         Search
@@ -184,11 +238,12 @@ function SearchForm({
 
 function resultsForType(results: SearchResult, type: SearchType): SearchResult {
   if (type === "all") return results;
-  return { [type]: results[type] ?? [] };
+  return { [type]: results[type] ?? [], totals: results.totals };
 }
 
 /** What came back, grouped by the kind of thing it is. */
 function SearchResults({ results }: { results: SearchResult }) {
+  const totals = results.totals ?? {};
   const found =
     (results.schools?.length ?? 0) +
     (results.users?.length ?? 0) +
@@ -203,7 +258,7 @@ function SearchResults({ results }: { results: SearchResult }) {
     <div className="divide-y divide-border">
       {results.schools && results.schools.length > 0 ? (
         <ResultSection
-          title={`Schools (${results.schools.length})`}
+          title={sectionTitle("Schools", results.schools.length, totals.schools)}
           icon={<Building2 className="size-4" />}
           items={results.schools}
           renderItem={(school) => (
@@ -229,7 +284,7 @@ function SearchResults({ results }: { results: SearchResult }) {
 
       {results.users && results.users.length > 0 ? (
         <ResultSection
-          title={`Accounts (${results.users.length})`}
+          title={sectionTitle("Accounts", results.users.length, totals.users)}
           icon={<Users className="size-4" />}
           items={results.users}
           renderItem={(user) => (
@@ -256,7 +311,7 @@ function SearchResults({ results }: { results: SearchResult }) {
 
       {results.cohorts && results.cohorts.length > 0 ? (
         <ResultSection
-          title={`Cohorts (${results.cohorts.length})`}
+          title={sectionTitle("Cohorts", results.cohorts.length, totals.cohorts)}
           icon={<GraduationCap className="size-4" />}
           items={results.cohorts}
           renderItem={(cohort) => (
@@ -264,7 +319,9 @@ function SearchResults({ results }: { results: SearchResult }) {
               <div className="min-w-0">
                 <p className="text-sm font-medium">{cohort.label}</p>
                 <p className="text-xs text-muted-foreground">
-                  {cohort.grade} · {cohort.combination.name} ·{" "}
+                  {/* A cohort is usually named after its grade. */}
+                  {cohort.label === cohort.grade ? null : `${cohort.grade} · `}
+                  {cohort.combination.name} ·{" "}
                   {cohort.academicYear}/{cohort.academicYear + 1} ·{" "}
                   {cohort.school.name}
                 </p>
@@ -279,7 +336,7 @@ function SearchResults({ results }: { results: SearchResult }) {
 
       {results.courses && results.courses.length > 0 ? (
         <ResultSection
-          title={`Classes (${results.courses.length})`}
+          title={sectionTitle("Classes", results.courses.length, totals.courses)}
           icon={<BookOpen className="size-4" />}
           items={results.courses}
           renderItem={(course) => (
@@ -300,6 +357,19 @@ function SearchResults({ results }: { results: SearchResult }) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * How many matched, and how many are shown.
+ *
+ * The rows on screen are capped, so the count of rows is not the count of
+ * matches. Saying "Accounts (25)" when 65 accounts matched is the sort of
+ * quiet lie that makes an operator distrust every other number in the
+ * console, so the total is always the real one.
+ */
+function sectionTitle(label: string, shown: number, total?: number): string {
+  if (total === undefined || total === shown) return `${label} (${shown})`;
+  return `${label} (${shown} of ${total})`;
 }
 
 /** The panel before anything has been searched for. */

@@ -33,6 +33,8 @@ export function OverviewTab({
     schools: number;
     activeSchools: number;
     students: number;
+    placedStudents: number;
+    unplacedStudents: number;
     teachers: number;
     cohorts: number;
     classes: number;
@@ -71,7 +73,9 @@ export function OverviewTab({
           <span className="font-semibold tabular-nums text-foreground">
             {stats.students}
           </span>{" "}
-          {stats.students === 1 ? "student" : "students"} ·{" "}
+          {stats.students === 1 ? "student" : "students"} (
+          {stats.placedStudents} in a cohort, {stats.unplacedStudents} not
+          placed) ·{" "}
           <span className="font-semibold tabular-nums text-foreground">
             {stats.teachers}
           </span>{" "}
