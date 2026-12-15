@@ -4,6 +4,8 @@ import { describe, it } from "node:test";
 import {
   reportStreamLabel,
   reportStreamOptions,
+  shortStreamList,
+  streamShortLabel,
   studentsInStream,
 } from "./report-streams";
 
@@ -108,5 +110,48 @@ describe("students in a stream", () => {
       studentsInStream(students, "arts").map((student) => student.id),
       ["b"],
     );
+  });
+});
+
+describe("short stream labels on a class row", () => {
+  it("writes the Math and Science streams as MS1 and MS2", () => {
+    assert.equal(streamShortLabel("Math and Science Stream One"), "MS1");
+    assert.equal(streamShortLabel("Math and Science Stream Two"), "MS2");
+  });
+
+  it("recognizes the aliases when a workbook uses an ampersand", () => {
+    assert.equal(streamShortLabel("Math & Science Stream One"), "MS1");
+  });
+
+  it("leaves a stream with no familiar alias alone", () => {
+    assert.equal(streamShortLabel("Arts and Humanities"), "Arts and Humanities");
+  });
+
+  it("shortens every stream in a class's section", () => {
+    assert.equal(
+      shortStreamList("Math and Science Stream One, Math and Science Stream Two"),
+      "MS1, MS2",
+    );
+  });
+
+  it("keeps a class taken by one stream short", () => {
+    assert.equal(shortStreamList("Math and Science Stream One"), "MS1");
+  });
+
+  it("keeps the all-streams label as it is", () => {
+    // "All streams" is not a stream name; it carries its meaning in full.
+    assert.equal(shortStreamList("All streams"), "All streams");
+  });
+
+  it("shortens only the streams in a mixed section", () => {
+    assert.equal(
+      shortStreamList("Math and Science Stream Two, Arts and Humanities"),
+      "MS2, Arts and Humanities",
+    );
+  });
+
+  it("has nothing to say when a class has no section", () => {
+    assert.equal(shortStreamList(null), null);
+    assert.equal(shortStreamList("   "), null);
   });
 });
