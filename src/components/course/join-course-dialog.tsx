@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 
-import { FormError } from "@/components/shared/form-error";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,20 +17,25 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { joinCourseAction } from "@/lib/actions/course-actions";
-import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/types";
 
 export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
-  const [state, formAction, pending] = useActionState<ActionState, FormData>(
-    joinCourseAction,
-    EMPTY_ACTION_STATE,
-  );
+  const [navigating, setNavigating] = useState(false);
 
   // School codes join a staff team, not a class; steer people to the right form
   // before they submit and get a rejection.
-  const looksLikeSchoolCode = code.startsWith("SCH-");
+  const looksLikeSchoolCode = code.trim().startsWith("SCH-");
+
+  function continueWithCode(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const normalizedCode = code.trim().replace(/\s+/g, "").toUpperCase();
+    if (!normalizedCode) return;
+    setNavigating(true);
+    setOpen(false);
+    router.push(`/join/${encodeURIComponent(normalizedCode)}`);
+  }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -47,16 +52,14 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
         <DialogHeader>
           <DialogTitle>Join a class</DialogTitle>
           <DialogDescription>
-            Enter the class code your teacher shared. It usually starts with
-            CL-, ST- or HR-.
+            Enter the cohort code from your school to choose a stream and its
+            subjects, or a class code from your teacher.
           </DialogDescription>
         </DialogHeader>
 
-        <form action={formAction} className="space-y-4">
-          <FormError message={state.error} />
-
+        <form onSubmit={continueWithCode} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="code">Class code</Label>
+            <Label htmlFor="code">Cohort or class code</Label>
             <Input
               id="code"
               name="code"
@@ -68,7 +71,7 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}
-              placeholder="CL-ABCDEFGH"
+              placeholder="CLS-ABCDEFGH"
               className="text-center font-mono text-lg tracking-[0.2em] uppercase"
             />
             {looksLikeSchoolCode ? (
@@ -82,8 +85,7 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Paste it exactly as your teacher shared it. School codes start
-                with SCH-.
+                Cohort codes start with CLS-. School codes start with SCH-.
               </p>
             )}
           </div>
@@ -93,12 +95,12 @@ export function JoinCourseDialog({ trigger }: { trigger?: React.ReactNode }) {
               type="button"
               variant="ghost"
               onClick={() => setOpen(false)}
-              disabled={pending}
+              disabled={navigating}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Joining…" : "Join"}
+            <Button type="submit" disabled={navigating || !code.trim()}>
+              {navigating ? "Opening…" : "Continue"}
             </Button>
           </DialogFooter>
         </form>
