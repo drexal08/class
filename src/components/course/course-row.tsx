@@ -3,6 +3,7 @@ import { Users } from "lucide-react";
 
 import { ClassCode } from "@/components/course/class-code";
 import { Badge } from "@/components/ui/badge";
+import { shortStreamList } from "@/lib/school/report-streams";
 import { accentClasses, cn, displayNameOf } from "@/lib/utils";
 
 type CourseRowProps = {
@@ -55,12 +56,12 @@ export function CourseRow({
   // The subject usually repeats the class name — a class called "Biology"
   // with the subject "Biology" says nothing twice. Only the section adds
   // information, so that is all the subtitle carries.
-  const subtitle = [
-    course.section,
-    course.subject && course.subject !== course.name ? course.subject : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const subtitle =
+    course.subject && course.subject !== course.name ? course.subject : null;
+  // The streams a class is taken by, written short: MS1 and MS2 rather than
+  // "Math and Science Stream One, Math and Science Stream Two", which is
+  // longer than the class names it sits beside.
+  const streams = shortStreamList(course.section);
 
   // A student's teacher is worth naming; their own name is not.
   const showTeacher = role === "STUDENT" || !viewerIsTeacher;
@@ -105,6 +106,18 @@ export function CourseRow({
           </p>
         ) : null}
       </div>
+
+      {/*
+        The streams sit on the right of the row rather than under the class
+        name. A reader who is in the class already knows which streams they
+        study, so the streams are a label on the row, not a second line of
+        the class's identity.
+      */}
+      {streams ? (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {streams}
+        </span>
+      ) : null}
 
       {work && (work.todo > 0 || work.missing > 0) ? (
         <div className="flex shrink-0 items-center gap-1.5">

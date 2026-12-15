@@ -117,6 +117,13 @@ function PlatformTotals({ counts }: { counts: PlatformCounts }) {
         <PanelStat label="Schools" value={counts.schools} />
       </PanelStats>
       <p className="px-4 py-3 text-xs text-muted-foreground">
+        Of the {counts.students}{" "}
+        {counts.students === 1 ? "student" : "students"}, {counts.placedStudents}{" "}
+        {counts.placedStudents === 1 ? "is" : "are"} in a cohort and{" "}
+        {counts.unplacedStudents}{" "}
+        {counts.unplacedStudents === 1 ? "is" : "are"} not placed yet.
+      </p>
+      <p className="px-4 py-3 text-xs text-muted-foreground">
         Every removal below is permanent and is written to the platform audit
         log. Your own account and the other superuser accounts are never
         removed.

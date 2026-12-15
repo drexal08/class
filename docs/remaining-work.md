@@ -15,7 +15,7 @@ item closes.
   commits this note previously listed (`1594445`, `a918d9c`, `fd33682`,
   `aa10ae1`, `fa3963a`); the current head is whatever `git log` says.
 - The four gates pass on the current tree: `npm run typecheck`,
-  `npm run lint`, `npm run test` (**269 tests in 64 suites**) and
+  `npm run lint`, `npm run test` (**296 tests in 68 suites**) and
   `npm run build`. The build reports only unset optional integration variables
   (Firebase, Pusher, site URL) and a Node deprecation notice.
 - CI now runs those four on every push and pull request
@@ -26,6 +26,14 @@ item closes.
   enrolled classes, and the teacher's next class, review queue, timetable and
   teaching list. The rest of the product still needs its pass — that is the
   bulk of what is left.
+- The **cohort join** has had a signed-in browser pass (2026-12-15): a student
+  with no class entered the cohort code, picked a stream, and was enrolled in
+  the stream class and its subjects; switching streams and a double submit
+  were exercised too.
+- The **platform console's People panel** has had a signed-in browser pass
+  (2026-12-15): cohorts with their true headcounts, accounts by role, and the
+  students who belong to no cohort set aside. The search panel reports the
+  real total rather than the number of rows it returns.
 
 ## Finished and verified
 

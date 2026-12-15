@@ -4,11 +4,12 @@ import { redirect } from "next/navigation";
 import { SearchX } from "lucide-react";
 
 import { JoinConfirm } from "@/components/course/join-confirm";
+import { JoinCohortForm } from "@/components/course/join-cohort-form";
 import { EmptyState } from "@/components/shared/empty-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { getCourseByCode } from "@/lib/data/courses";
+import { getJoinTargetByCode } from "@/lib/data/courses";
 import { accentClasses, cn, displayNameOf } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -23,16 +24,16 @@ export default async function JoinPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  const course = await getCourseByCode(code);
+  const target = await getJoinTargetByCode(code);
 
-  if (!course) {
+  if (!target) {
     return (
       <div className="container-feed py-16">
         <EmptyState
           as="h1"
           icon={SearchX}
-          title="No class with that code"
-          description="Check the code with your teacher and try again. It usually starts with CL-, ST- or HR-."
+          title="No cohort or class with that code"
+          description="Check the code with your school or teacher and try again."
           action={
             <Button asChild variant="outline">
               <Link href="/dashboard">Back to classes</Link>
@@ -42,6 +43,53 @@ export default async function JoinPage({
       </div>
     );
   }
+
+  if (target.kind === "cohort") {
+    return (
+      <div className="container-feed py-16">
+        <Card className="p-8">
+          <p className="text-sm text-muted-foreground">
+            {target.currentStreamLabel
+              ? "You are in this cohort"
+              : "Join this cohort"}
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+            {/*
+              A cohort is usually named after its grade, so printing both
+              says "S4 · S4". The grade is only worth showing when the label
+              says something else.
+            */}
+            {target.label === target.grade
+              ? target.label
+              : `${target.grade} · ${target.label}`}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Academic year {target.academicYear}/{target.academicYear + 1}
+          </p>
+          <p className="mt-4 max-w-xl text-sm text-muted-foreground">
+            {target.currentStreamLabel ? (
+              <>
+                You are in {target.currentStreamLabel}. Choosing a different
+                stream moves you to it and to the subjects it is taught with.
+              </>
+            ) : (
+              <>
+                Choose your stream. Joining adds you to its stream class and
+                every subject assigned to that stream.
+              </>
+            )}
+          </p>
+          <JoinCohortForm
+            code={target.code}
+            streams={target.streams}
+            currentStreamId={target.currentStreamCourseId}
+          />
+        </Card>
+      </div>
+    );
+  }
+
+  const course = target;
 
   // Already a member: skip the confirmation entirely.
   if (course.alreadyEnrolled) redirect(`/course/${course.id}`);

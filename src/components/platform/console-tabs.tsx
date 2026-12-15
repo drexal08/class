@@ -11,6 +11,7 @@ import {
   Search as SearchIcon,
   Server,
   Upload,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -18,6 +19,7 @@ import {
 export type PlatformTab =
   | "overview"
   | "schools"
+  | "people"
   | "analytics"
   | "audit"
   | "imports"
@@ -44,6 +46,12 @@ export const PLATFORM_TABS: Array<{
     label: "Schools",
     icon: Building2,
     description: "Every school on the platform, its staff and its classes",
+  },
+  {
+    value: "people",
+    label: "People",
+    icon: Users,
+    description: "The accounts on the platform and the cohorts they belong to",
   },
   {
     value: "analytics",
@@ -98,6 +106,7 @@ export const PLATFORM_TABS: Array<{
 export const PLATFORM_TAB_ICONS: Record<PlatformTab, LucideIcon> = {
   overview: LayoutDashboard,
   schools: Building2,
+  people: Users,
   analytics: BarChart3,
   audit: FileText,
   imports: Upload,

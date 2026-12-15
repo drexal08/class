@@ -50,6 +50,16 @@ export type PlatformCounts = {
   classes: number;
   schools: number;
   cohorts: number;
+  /**
+   * Student accounts that are in no cohort and on no school's staff team.
+   *
+   * They are counted apart from the students: a student who belongs to a
+   * cohort is placed, and one who does not is waiting for somebody to put
+   * them somewhere.
+   */
+  unplacedStudents: number;
+  /** Student accounts that are in a cohort. */
+  placedStudents: number;
   schoolRows: PlatformSchoolRow[];
   teacherRows: PlatformTeacherRow[];
 };
@@ -76,6 +86,13 @@ export type PlatformUserRow = {
   /** The schools and cohorts this account belongs to. */
   schools: string[];
   cohorts: string[];
+  /**
+   * Whether the account belongs somewhere.
+   *
+   * A student in no cohort and on no school's staff team is "unplaced": they
+   * can sign in, but every class list on their dashboard is empty.
+   */
+  placement: "placed" | "unplaced";
   enrollments: number;
   submissions: number;
   attendanceRecords: number;

@@ -6,7 +6,12 @@ import { requireAdmin, requireCourseAccess } from "@/lib/auth/guards";
 import { getCurrentUser } from "@/lib/auth/session";
 import { enabledSubjectNamesFor } from "@/lib/data/report-card";
 import { prisma } from "@/lib/prisma";
-import { classifyJoinCode, normalizeJoinCode } from "@/lib/sdms/codes";
+import { reportStreamLabel } from "@/lib/school/report-streams";
+import {
+  subjectCoursesForCombination,
+  type CohortJoinCourse,
+} from "@/lib/sdms/cohort-join";
+import { normalizeJoinCode } from "@/lib/sdms/codes";
 import { resolveCourseAccess } from "@/lib/rules";
 
 /**
@@ -261,38 +266,158 @@ export const getCourseForUser = cache(async (courseId: string) => {
   };
 });
 
-/** Looks up a class from an invite code, for the join confirmation screen. */
-export async function getCourseByCode(code: string) {
-  const user = await getCurrentUser();
-  if (!user) return null;
-
-  // School codes have their own form; every other code is a class code. The
-  // code is unique on `Course`, so it is looked up directly rather than matched
-  // against a list of prefixes that has changed over time.
-  if (classifyJoinCode(code) !== "course") return null;
-
-  const course = await prisma.course.findUnique({
-    where: { code: normalizeJoinCode(code) },
+/**
+ * The cohort a cohort code opens: its streams and the subjects in each.
+ *
+ * A cohort code is not a class code. It stands for the whole year group,
+ * so the student picks a stream and is given the classes that stream is
+ * taught with.
+ */
+async function resolveCohortTarget(
+  cohortId: string,
+  code: string,
+  userId: string,
+) {
+  const cohort = await prisma.cohort.findUnique({
+    where: { id: cohortId },
     select: {
       id: true,
-      name: true,
-      section: true,
-      subject: true,
-      accent: true,
-      archived: true,
+      label: true,
+      grade: true,
+      academicYear: true,
+      archivedAt: true,
       school: { select: { disabledAt: true } },
-      teacher: { select: { displayName: true, email: true, avatarUrl: true } },
-      _count: { select: { enrollments: true } },
-      enrollments: {
-        where: { userId: user.id, active: true },
-        select: { id: true },
+      members: {
+        where: { userId },
+        select: { status: true },
+        take: 1,
+      },
+      courses: {
+        where: { archived: false, kind: { in: ["STREAM", "SUBJECT"] } },
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          subject: true,
+          section: true,
+          combinationId: true,
+          combination: { select: { id: true, name: true, shortName: true } },
+          enrollments: {
+            where: { userId, role: "STUDENT", active: true },
+            select: { id: true },
+            take: 1,
+          },
+        },
       },
     },
   });
+
+  if (!cohort || cohort.archivedAt || cohort.school.disabledAt) return null;
+
+  const courses = cohort.courses as Array<CohortJoinCourse & {
+    combination: { id: string; name: string; shortName: string } | null;
+    enrollments: Array<{ id: string }>;
+  }>;
+  const streams = courses
+    .filter((course) => course.kind === "STREAM" && course.combination)
+    .map((streamCourse) => {
+      const combination = streamCourse.combination!;
+      const subjects = subjectCoursesForCombination(courses, combination);
+      return {
+        id: streamCourse.id,
+        combinationId: combination.id,
+        label: reportStreamLabel(combination),
+        subjects: [...new Set(subjects.map((subject) => subject.subject ?? subject.name))],
+        alreadyJoined: streamCourse.enrollments.length > 0,
+      };
+    });
+  if (streams.length === 0) return null;
+
+  const activeMember = (cohort.members as Array<{ status: string }>).some(
+    (member) => member.status === "ACTIVE",
+  );
+  const currentStream = activeMember
+    ? streams.find((stream) => stream.alreadyJoined)
+    : undefined;
+
+  return {
+    kind: "cohort" as const,
+    id: cohort.id,
+    code,
+    label: cohort.label,
+    grade: cohort.grade,
+    academicYear: cohort.academicYear,
+    currentStreamCourseId: currentStream?.id ?? null,
+    currentStreamLabel: currentStream?.label ?? null,
+    streams,
+  };
+}
+
+/** Resolves a legacy class code or an SDMS cohort code for the join screen. */
+export async function getJoinTargetByCode(code: string) {
+  const user = await getCurrentUser();
+  if (!user) return null;
+
+  const normalizedCode = normalizeJoinCode(code);
+  if (!normalizedCode || normalizedCode.startsWith("SCH-")) return null;
+
+  const joinCode = await prisma.joinCode.findUnique({
+    where: { code: normalizedCode },
+    select: { kind: true, cohortId: true, courseId: true },
+  });
+
+  if (joinCode?.kind === "COHORT" && joinCode.cohortId) {
+    return resolveCohortTarget(joinCode.cohortId, normalizedCode, user.id);
+  }
+
+  // Existing teacher-created classes keep their own codes. SDMS COURSE codes
+  // resolve through JoinCode, while older codes may only exist on Course.code.
+  const course = joinCode?.courseId
+    ? await prisma.course.findUnique({
+        where: { id: joinCode.courseId },
+        select: {
+          id: true,
+          name: true,
+          section: true,
+          subject: true,
+          accent: true,
+          archived: true,
+          school: { select: { disabledAt: true } },
+          teacher: { select: { displayName: true, email: true, avatarUrl: true } },
+          _count: { select: { enrollments: true } },
+          enrollments: {
+            where: { userId: user.id, active: true },
+            select: { id: true },
+          },
+        },
+      })
+    : await prisma.course.findUnique({
+        where: { code: normalizedCode },
+        select: {
+          id: true,
+          name: true,
+          section: true,
+          subject: true,
+          accent: true,
+          archived: true,
+          school: { select: { disabledAt: true } },
+          teacher: { select: { displayName: true, email: true, avatarUrl: true } },
+          _count: { select: { enrollments: true } },
+          enrollments: {
+            where: { userId: user.id, active: true },
+            select: { id: true },
+          },
+        },
+      });
   if (!course || course.school?.disabledAt) return null;
 
   const { enrollments, ...rest } = course;
-  return { ...rest, alreadyEnrolled: enrollments.length > 0 };
+  return {
+    kind: "course" as const,
+    ...rest,
+    alreadyEnrolled: enrollments.length > 0,
+  };
 }
 
 export async function listCourseMembers(

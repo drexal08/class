@@ -189,6 +189,9 @@ Course authorization/read changes:
 - Class codes resolve against `Course.code` regardless of prefix: `CL-`, `ST-`
   and `HR-` codes issued by the SDMS import and code rotation all join. Only
   `SCH-` is reserved, for the school staff form.
+- A cohort code (`CLS-`) is not a class code: it opens the cohort's streams,
+  and joining one enrolls the student in that stream class and the subjects
+  assigned to it.
 
 **Class-code join flow smoke pass (2026-12-14, user-reported).** A signed-in
 dev-mode student joined a Biology class through both the direct join link and
@@ -321,7 +324,7 @@ The original draft must not be followed literally where it conflicts with these 
 3. Add school selection for users administering multiple schools.
 4. Update independent course creation to resolve and write `Course.schoolId`; multi-school teachers must explicitly choose a school.
 5. Update term creation/list/activation to write and query `Term.schoolId`. Scope gradebook/report/active-term reads accordingly.
-6. Join-code resolution: done for class codes (`CL-`/`ST-`/`HR-` and legacy seven-character) via `Course.code`, with `SCH-` reserved for the school form. Still open: a student-facing resolver for cohort `CLS-` codes.
+6. Join-code resolution: done. A `CLS-` cohort code opens the cohort's streams and enrolls the student in that stream plus its subjects; `CL-`/`ST-`/`HR-` and legacy seven-character codes join one class; `SCH-` is reserved for the school form.
 7. Change independent course removal/leave from deleting enrollments to `active = false, leftAt = now`; rejoining reactivates safely. Cohort-managed removal must go through cohort membership logic.
 8. Ensure filtered counts use active enrollments where the UI means current students.
 9. Add explicit DTOs when wiring `listPlatformSchools()` into the page; do not rely on broad `unknown` mapping.

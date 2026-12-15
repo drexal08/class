@@ -1,6 +1,6 @@
 # Status — the current state of LMS Core
 
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-15
 
 This file is the single place that says what is true *now*. Everything else in
 `docs/` describes a rule, a product domain or a historical decision; if one of
@@ -25,7 +25,7 @@ Everything below was run against the tree at the commit named in
 |------|--------|
 | `npm run typecheck` | ✅ 0 errors |
 | `npm run lint` | ✅ 0 errors, 0 warnings |
-| `npm run test` | ✅ **269 tests / 64 suites, 0 failing** |
+| `npm run test` | ✅ **296 tests / 68 suites, 0 failing** |
 | `npm run build` | ✅ compiles, patches `.next/server/` |
 | `GET /api/health` (Vercel) | ✅ `{"ok":true,"services":{"database":true,"auth":true,"storage":true,"realtime":true}}` |
 | `npm audit` | ⚠️ 46 findings (2 critical, 18 high) after the `next@16.5.0` and `prisma@7.10.1` upgrades — the reachable `next`/OpenNext set is cleared; the two criticals (`cross-spawn`, `websocket-driver`) are build-/unused-path only; see `AUDIT_FINDINGS.md` |
@@ -138,6 +138,30 @@ migration rehearsal), account merge
 that archives rather than deletes, and promotion that moves students without
 resetting credentials.
 
+### Joining a class or a cohort
+One code goes in, and the app works out what it is.
+
+- A **cohort code** (`CLS-…`) opens the cohort's real streams. The student
+  chooses one and is enrolled in that stream class plus every subject
+  assigned to it — the same set the other members of the stream have.
+- A **class code** (`CL-…`, `ST-…`, `HR-…`, or a legacy seven-character
+  code) joins that one class.
+- A **school code** (`SCH-…`) is the staff form, not a class.
+
+Only `SCH-` is reserved. Every other code is looked up against `Course.code`
+and `JoinCode`, so a code the app itself issued can never be rejected by the
+form that issued it. Covered by `src/lib/sdms/codes.test.ts` and
+`src/lib/sdms/cohort-join.test.ts`.
+
+### Accounts and cohorts are different records
+An account is a person; a cohort is a group of people in one year of school.
+The platform console keeps them apart: the People panel lists cohorts with
+their own headcount and accounts with their own role, and the student
+accounts that are in no cohort and on no school's staff team are set aside
+under "Waiting to be placed". Every count in the console is the real total —
+a search that shows 25 of 65 accounts says so. Covered by
+`src/lib/platform/roster.test.ts` and `src/lib/platform/attention.test.ts`.
+
 ### Report-card fidelity
 The print sheet is measured against a reference PDF at 1.5 px/pt: column rules
 within 0.6 pt, header rule within 0.4 pt, and row pitches within 0.3 pt.
@@ -163,13 +187,31 @@ Ordered by how much it matters.
 
 ### 1. No signed-in browser pass
 
-**Partly done (2026-12-14).** The dashboard was walked signed-in in a browser
+**Partly done (2026-12-15).** The dashboard was walked signed-in in a browser
 against the live cohort — student and teacher both — with zero console errors.
 The dev sign-in works through `POST /api/auth/session` with a `devEmail`, and
 the current database has a teacher (`cla@gmail.com`) and a claimed student
 (`130101220360@students.gmail.com`) that can be used for it. A teacher with a
 timetable was exercised by inserting a `CourseSchedule` row and removing it
 again afterwards; the database was left with zero schedule rows, as found.
+
+**Also done (2026-12-15): the cohort join.** A student account with no class
+at all — the shape a Google sign-in leaves behind — was walked through
+`/join/CLS-TKDG6NRD`: the cohort's three streams appeared, the subject list
+for the chosen stream matched the live subject set, and joining enrolled the
+student in the stream class and its eleven subjects with one active cohort
+membership. Switching streams was then exercised: the student left the first
+stream's own subjects, kept the subjects both streams share, and joined the
+second stream's own subjects. A double submit produced one membership and no
+duplicate enrolments. The throwaway accounts were deleted afterwards and the
+database was left as found (70 accounts, 49 active cohort members, 655
+enrolments).
+
+The platform console's People panel was walked the same way: one cohort with
+its true headcount (S4 — 49 students), accounts listed separately by role
+(67 students, 3 teachers), and the student accounts in no cohort set aside
+under "Waiting to be placed" (18). The search panel reports the real total
+rather than the number of rows it happens to return.
 
 Two things to know before signing in as a student: an imported student with an
 unclaimed `CohortMember` row is sent to `/welcome` first, which is the

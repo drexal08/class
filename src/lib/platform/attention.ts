@@ -1,16 +1,16 @@
 /**
  * What a platform operator should look at first.
  *
- * The console's front page used to be seven equal counts and seven links that
- * repeated the navigation beside them. Neither answers the only question the
- * page is opened for: is anything wrong?
+ * These rules answer one question: is anything wrong? A finding names the
+ * console panel that fixes it, so the list is a set of next steps rather
+ * than a set of numbers.
  *
- * These rules are deliberately conservative. An item appears only when the
+ * The rules are deliberately conservative. An item appears only when the
  * data already loaded proves it, and the wording says exactly what was
  * counted, so the list never claims more than it knows.
  */
 
-export type AttentionTab = "schools" | "search" | "account-merge";
+export type AttentionTab = "schools" | "people" | "account-merge";
 
 export type AttentionItem = {
   key: string;
@@ -118,7 +118,7 @@ export function platformAttention({
   if (unplaced.length > 0) {
     items.push({
       key: "student-without-school",
-      tab: "search",
+      tab: "people",
       severity: "info",
       title: `${plural(unplaced.length, "student account is", "student accounts are")} in no school or cohort`,
       detail: "They can sign in, but every class list on their dashboard is empty.",

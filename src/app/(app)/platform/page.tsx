@@ -7,6 +7,7 @@ import { getHealthReport } from "@/lib/health";
 import {
   getPlatformCounts,
   listPlatformAuditEvents,
+  listPlatformCohorts,
   listPlatformImports,
   listPlatformUsers,
 } from "@/lib/data/platform";
@@ -19,11 +20,12 @@ export default async function PlatformPage() {
   const user = await getCurrentUser();
   if (!user || user.platformRole !== "SUPERUSER") notFound();
 
-  const [schools, counts, users, imports, auditEvents, health] =
+  const [schools, counts, users, cohorts, imports, auditEvents, health] =
     await Promise.all([
       listPlatformSchools(),
       getPlatformCounts(),
       listPlatformUsers(),
+      listPlatformCohorts(),
       listPlatformImports(),
       listPlatformAuditEvents(),
       getHealthReport(),
@@ -36,6 +38,7 @@ export default async function PlatformPage() {
       schools={schools}
       counts={counts}
       users={users}
+      cohorts={cohorts}
       imports={imports}
       auditEvents={auditEvents}
       health={health}

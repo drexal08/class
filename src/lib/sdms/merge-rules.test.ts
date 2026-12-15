@@ -19,6 +19,7 @@ function account(overrides: Partial<PlatformUserRow> = {}): PlatformUserRow {
     contactEmail: null,
     schools: [],
     cohorts: [],
+    placement: "unplaced",
     enrollments: 0,
     submissions: 0,
     attendanceRecords: 0,

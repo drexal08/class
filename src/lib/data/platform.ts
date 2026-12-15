@@ -1,6 +1,11 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import {
+  accountPlacement,
+  type PlacementCohort,
+  unplacedAccounts,
+} from "@/lib/platform/roster";
 import { requireSuperuser } from "@/lib/sdms/access";
 import type {
   PlatformAuditRow,
@@ -36,60 +41,75 @@ type TeacherListRow = {
 };
 
 /**
- * What the platform console's data panel counts.
+ * Where the students actually are.
  *
- * The superuser is the only person who may ask this, and the numbers are
- * here so a deletion can be sized before it is confirmed.
+ * A student belongs to a school through a cohort, so "in a cohort" is what
+ * places them. Counting memberships rather than accounts is what makes the
+ * number match the people: one student in two cohorts is two cohort
+ * memberships but one account.
  */
-export async function getPlatformCounts(): Promise<PlatformCounts> {
-  await requireSuperuser();
-
-  const [accounts, students, teachers, classes, schools, cohorts, schoolList] =
-    await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { role: "STUDENT" } }),
-      prisma.user.count({
-        where: { role: "TEACHER", platformRole: { not: "SUPERUSER" } },
-      }),
-      prisma.course.count(),
-      prisma.school.count(),
-      prisma.cohort.count(),
-      prisma.school.findMany({
-        orderBy: { name: "asc" },
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          _count: {
-            select: { members: true, cohorts: true, courses: true },
-          },
-          cohorts: {
-            where: { members: { some: {} } },
-            select: { members: { where: { status: "ACTIVE" }, select: { userId: true } } },
-          },
-        },
-      }),
-    ]);
-
-  const schoolRows: PlatformSchoolRow[] = (schoolList as SchoolListRow[]).map(
-    (school) => {
-      const students = new Set(
-        school.cohorts.flatMap((cohort) =>
-          cohort.members.map((member) => member.userId),
-        ),
-      ).size;
-      return {
-        id: school.id,
-        name: school.name,
-        slug: school.slug,
-        teachers: school._count.members,
-        students,
-        classes: school._count.courses,
-        cohorts: school._count.cohorts,
-      };
+async function countStudentPlacement(): Promise<{
+  placed: number;
+  unplaced: number;
+}> {
+  const placement = await prisma.user.findMany({
+    where: { role: "STUDENT", archivedAt: null },
+    select: {
+      cohortMemberships: {
+        where: { status: "ACTIVE" },
+        select: { cohortId: true },
+      },
+      schoolMemberships: {
+        where: { status: "ACTIVE" },
+        select: { schoolId: true },
+      },
     },
-  );
+  });
 
+  const accounts = (placement as Array<{
+    cohortMemberships: Array<{ cohortId: string }>;
+    schoolMemberships: Array<{ schoolId: string }>;
+  }>).map((student) => ({
+    id: "",
+    email: "",
+    displayName: null,
+    role: "STUDENT",
+    schools: student.schoolMemberships.map((membership) => membership.schoolId),
+    cohorts: student.cohortMemberships.map((membership) => membership.cohortId),
+  }));
+
+  const unplaced = unplacedAccounts(accounts).length;
+  const placed = accounts.length - unplaced;
+  return { placed, unplaced };
+}
+
+/**
+ * The schools, with the people and classes each one holds.
+ *
+ * A school counts its students through their cohorts, not through staff
+ * memberships: students belong to a school by being in one of its cohorts.
+ */
+function buildSchoolRows(schoolList: SchoolListRow[]): PlatformSchoolRow[] {
+  return schoolList.map((school) => {
+    const students = new Set(
+      school.cohorts.flatMap((cohort) =>
+        cohort.members.map((member) => member.userId),
+      ),
+    ).size;
+    return {
+      id: school.id,
+      name: school.name,
+      slug: school.slug,
+      teachers: school._count.members,
+      students,
+      classes: school._count.courses,
+      cohorts: school._count.cohorts,
+    };
+  });
+}
+
+/** The teachers, with the classes they own and the schools they are on. */
+async function listTeacherRows(): Promise<PlatformTeacherRow[]> {
   const teacherList = (await prisma.user.findMany({
     where: { role: "TEACHER", platformRole: { not: "SUPERUSER" } },
     orderBy: { displayName: "asc" },
@@ -101,13 +121,61 @@ export async function getPlatformCounts(): Promise<PlatformCounts> {
     },
   })) as TeacherListRow[];
 
-  const teacherRows: PlatformTeacherRow[] = teacherList.map((teacher) => ({
+  return teacherList.map((teacher) => ({
     id: teacher.id,
     name: teacher.displayName?.trim() || teacher.email,
     email: teacher.email,
     classes: teacher._count.createdCourses,
     schools: teacher._count.schoolMemberships,
   }));
+}
+
+/**
+ * What the platform console's data panel counts.
+ *
+ * The superuser is the only person who may ask this, and the numbers are
+ * here so a deletion can be sized before it is confirmed.
+ */
+export async function getPlatformCounts(): Promise<PlatformCounts> {
+  await requireSuperuser();
+
+  const [
+    accounts,
+    students,
+    teachers,
+    classes,
+    schools,
+    cohorts,
+    schoolList,
+    placement,
+    teacherRows,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.count({ where: { role: "STUDENT" } }),
+    prisma.user.count({
+      where: { role: "TEACHER", platformRole: { not: "SUPERUSER" } },
+    }),
+    prisma.course.count(),
+    prisma.school.count(),
+    prisma.cohort.count(),
+    prisma.school.findMany({
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        _count: {
+          select: { members: true, cohorts: true, courses: true },
+        },
+        cohorts: {
+          where: { members: { some: {} } },
+          select: { members: { where: { status: "ACTIVE" }, select: { userId: true } } },
+        },
+      },
+    }),
+    countStudentPlacement(),
+    listTeacherRows(),
+  ]);
 
   return {
     accounts,
@@ -116,7 +184,9 @@ export async function getPlatformCounts(): Promise<PlatformCounts> {
     classes,
     schools,
     cohorts,
-    schoolRows,
+    unplacedStudents: placement.unplaced,
+    placedStudents: placement.placed,
+    schoolRows: buildSchoolRows(schoolList as SchoolListRow[]),
     teacherRows,
   };
 }
@@ -215,34 +285,90 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
     },
   })) as UserListRow[];
 
-  return users.map((user) => ({
-    id: user.id,
-    email: user.email,
-    displayName: user.displayName,
-    role: user.role,
-    platformRole: user.platformRole,
-    studentCode: user.studentCode,
-    authKind: user.authKind,
-    createdAt: user.createdAt.toISOString(),
-    identities: user.identities.map(
-      (identity) =>
-        identity.email ?? `${identity.provider}:${identity.providerUid}`,
-    ),
-    identityEmails: user.identities
-      .map((identity) => identity.email)
-      .filter((email): email is string => Boolean(email)),
-    contactEmail: user.contactEmail,
-    schools: user.schoolMemberships
+  return users.map((user) => {
+    const schools = user.schoolMemberships
       .filter((membership) => membership.status === "ACTIVE")
-      .map((membership) => membership.school.name),
-    cohorts: user.cohortMemberships
+      .map((membership) => membership.school.name);
+    const cohorts = user.cohortMemberships
       .filter((membership) => membership.status === "ACTIVE")
-      .map((membership) => membership.cohort.label),
-    enrollments: user._count.enrollments,
-    submissions: user._count.submissions,
-    attendanceRecords: user._count.attendanceRecords,
-    gradeScores: user._count.gradeScores,
-    ownedCourses: user._count.createdCourses,
+      .map((membership) => membership.cohort.label);
+    return {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      role: user.role,
+      platformRole: user.platformRole,
+      studentCode: user.studentCode,
+      authKind: user.authKind,
+      createdAt: user.createdAt.toISOString(),
+      identities: user.identities.map(
+        (identity) =>
+          identity.email ?? `${identity.provider}:${identity.providerUid}`,
+      ),
+      identityEmails: user.identities
+        .map((identity) => identity.email)
+        .filter((email): email is string => Boolean(email)),
+      contactEmail: user.contactEmail,
+      schools,
+      cohorts,
+      placement: accountPlacement({
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        role: user.role,
+        schools,
+        cohorts,
+      }),
+      enrollments: user._count.enrollments,
+      submissions: user._count.submissions,
+      attendanceRecords: user._count.attendanceRecords,
+      gradeScores: user._count.gradeScores,
+      ownedCourses: user._count.createdCourses,
+    };
+  });
+}
+
+/**
+ * The cohorts on the platform.
+ *
+ * A cohort is a group of people in one year of school. It is not an account
+ * and it is not a class: a class is one subject taught to one stream. The
+ * console lists them separately so their headcount is never mistaken for a
+ * number of people on the platform.
+ */
+export async function listPlatformCohorts(): Promise<PlacementCohort[]> {
+  await requireSuperuser();
+
+  const cohorts = (await prisma.cohort.findMany({
+    where: { archivedAt: null },
+    orderBy: [{ grade: "asc" }, { label: "asc" }],
+    select: {
+      id: true,
+      label: true,
+      grade: true,
+      archivedAt: true,
+      school: { select: { name: true } },
+      _count: {
+        select: {
+          members: { where: { status: "ACTIVE", user: { role: "STUDENT" } } },
+        },
+      },
+    },
+  })) as Array<{
+    id: string;
+    label: string;
+    grade: string;
+    archivedAt: Date | null;
+    school: { name: string };
+    _count: { members: number };
+  }>;
+
+  return cohorts.map((cohort) => ({
+    id: cohort.id,
+    label: cohort.label,
+    grade: cohort.grade,
+    school: cohort.school.name,
+    members: cohort._count.members,
   }));
 }
 

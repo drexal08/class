@@ -71,3 +71,43 @@ export function studentsInStream<T extends { combinationId?: string | null }>(
   if (!combinationId) return students;
   return students.filter((student) => student.combinationId === combinationId);
 }
+
+/**
+ * The short label for one stream name.
+ *
+ * The two long Math and Science combinations are known as MS1 and MS2, and a
+ * class list that spells them out in full on every row is unreadable:
+ * "Math and Science Stream One, Math and Science Stream Two" is longer than
+ * the class names beside it. Every other stream keeps its name, because a
+ * made-up abbreviation saves nothing.
+ */
+export function streamShortLabel(name: string): string {
+  const canonical = name
+    .trim()
+    .toLocaleLowerCase("en")
+    .replace(/&/g, "and")
+    .replace(/\s+/g, " ");
+  const mathScience = canonical.match(/^math and science stream (one|two)$/);
+  if (mathScience) return mathScience[1] === "one" ? "MS1" : "MS2";
+  return name.trim();
+}
+
+/**
+ * A class's section, with each stream written short.
+ *
+ * A section holds the streams a class is taught to, separated by commas:
+ * "Math and Science Stream One, Math and Science Stream Two" means the class
+ * is taken by both streams. "All streams" is not a stream name and is left
+ * alone, because it is the one value that carries meaning as it is.
+ */
+export function shortStreamList(section: string | null): string | null {
+  if (!section) return null;
+  const trimmed = section.trim();
+  if (!trimmed) return null;
+  if (trimmed.toLocaleLowerCase("en") === "all streams") return trimmed;
+  return trimmed
+    .split(",")
+    .map((label) => streamShortLabel(label))
+    .filter(Boolean)
+    .join(", ");
+}

@@ -84,6 +84,14 @@ describe("what the platform console should surface first", () => {
     assert.match(items[0].title, /1 student account is in no school or cohort/);
   });
 
+  it("sends the unplaced students to the panel that sets them aside", () => {
+    const items = platformAttention({
+      schools: [school("Cornerstone")],
+      accounts: [account("loose@example.com", "STUDENT", [], [])],
+    });
+    assert.equal(items[0].tab, "people");
+  });
+
   it("does not flag a student who is only in a cohort", () => {
     const items = platformAttention({
       schools: [school("Cornerstone")],
